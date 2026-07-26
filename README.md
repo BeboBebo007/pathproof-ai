@@ -1,121 +1,98 @@
 # PathProof
 
-**Evidence-driven path assurance for AI agents.**
+[![PyPI version](https://img.shields.io/pypi/v/pathproof-ai.svg)](https://pypi.org/project/pathproof-ai/)
+[![Python versions](https://img.shields.io/pypi/pyversions/pathproof-ai.svg)](https://pypi.org/project/pathproof-ai/)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Tests](https://github.com/BeboBebo007/pathproof-ai/actions/workflows/tests.yml/badge.svg)](https://github.com/BeboBebo007/pathproof-ai/actions/workflows/tests.yml)
 
+**Evidence-driven execution-path assurance for AI agents.**
 
-> **Release status:** `0.2.0rc1` is a public release candidate for testing.
-> It is not yet a stable production release.
+> PathProof verifies the execution path of AI agents — not filesystem paths.
 
+PathProof is a local-first Python library for monitoring agent runs, enforcing runtime policies,
+detecting unsafe execution paths, and producing evidence that explains how an output was reached.
 
-Current MVP version: **0.1.2**
+## Current status
 
-PathProof is a local-first Python library for monitoring, evaluating, and enforcing policies on AI-agent runs.
+- Current release candidate: `0.2.0rc2`
+- Public release candidate; suitable for evaluation, prototyping, and controlled internal testing
+- Not yet recommended as the sole control layer for production-critical or regulated systems
 
-## Quick start
+## Why PathProof
 
-```bash
-pip install pathproof-ai==0.2.0rc1
-```
+An AI agent may produce a plausible result while taking an unsafe path to get there. PathProof checks the operational path: tool calls, prerequisites, approvals, policy limits, recovery after failures, and the causal chain behind the final output.
 
-```python
-from pathproof import AgentMonitor, Policy
-
-policy = Policy(
-    allowed_tools={"verify_customer", "search_orders", "create_ticket"},
-    max_tool_calls=10,
-)
-
-monitor = AgentMonitor(
-    agent_name="support_agent",
-    version="0.1.0",
-    policy=policy,
-)
-
-with monitor.run(task="Resolve customer complaint") as run:
-    run.tool_call(
-        name="verify_customer",
-        arguments={"customer_id": "C-102"},
-        function=lambda customer_id: {"verified": True},
-    )
-    run.record_output({"status": "resolved"})
-
-report = run.evaluate()
-print(report.to_text())
-```
-
-## Included in v0.1
+## Core capabilities
 
 - Run and event recording
 - Tool-call monitoring
-- Policy checks
-- Repeated-call detection
-- Missing-prerequisite detection
-- Human-approval gates
-- Trust score with explanations
+- Policy enforcement, call limits, prerequisites, and approval gates
+- Failure classification and explainable trust scoring
 - Text and JSON reports
-- In-memory, JSON, and SQLite storage
-- Basic run comparison
+- Memory, JSON, and SQLite storage
+- Evidence fingerprints and evidence bundles
+- Run comparison and regression checks
+- Causal evidence graphs and unsafe-path detection
 
-## Easier tool wrapping
-
-```python
-with monitor.run(task="Demo") as run:
-    @run.tool()
-    def search(query: str):
-        return {"results": [query]}
-
-    result = search(query="agent assurance")
-    run.record_output(result)
-```
-
-Runtime limits are enforced before an extra step or tool call in warning, approval, and blocking modes. Tool failures can be explicitly marked as handled with `run.handle_tool_failure(...)`.
-
-
-## Evidence bundles (v0.1.3)
-
-```python
-bundle = run.evidence()
-assert bundle.verify()
-bundle.to_json()
-```
-
-The bundle fingerprints the complete run and evaluation. Any later payload change causes verification to fail. This is tamper evidence, not yet a digital signature or legal certificate.
-
-## Regression cases (v0.1.3)
-
-```python
-case = run.regression_case(name="Prevent repeated search")
-case.save("regressions/repeated-search.json")
-
-result = check_regression(case, candidate_report)
-assert result.passed
-```
-
-## Deeper comparisons
-
-`compare_runs()` now detects tool and step sequence changes, new or removed tools, new failure classes, new policy violations, and trust-score changes.
-
-
-## Causal evidence graph
-
-PathProof now links steps, tool requests, tool results, and outputs. It can distinguish a successful-looking output from an unsafe execution path.
-
-
-## Development installation
+## Installation
 
 ```bash
-python -m pip install -e ".[dev]"
-python -m pytest
+pip install pathproof-ai
 ```
 
-## Privacy
+For this release candidate:
 
-PathProof is local-first. It does not require a cloud service and does not
-transmit recorded data by default. Review stored inputs, outputs, and tool
-arguments before using it with sensitive information.
+```bash
+pip install pathproof-ai==0.2.0rc2
+```
 
-## Important limitation
+## Quick start
 
-PathProof provides technical monitoring, evidence, and configurable policy
-enforcement. It does not by itself certify that an AI decision is legally,
-ethically, or factually correct.
+```python
+from pathproof import AgentMonitor
+
+monitor = AgentMonitor("support-agent")
+run = monitor.run("Answer a customer request")
+run.record_output({"answer": "Request completed"})
+run.close()
+report = run.evaluate()
+print(report.status, report.trust_score)
+```
+
+Expected output:
+
+```text
+passed 100
+```
+
+## What PathProof proves
+
+PathProof can provide technical evidence that declared runtime policies were checked, recorded steps followed a traceable sequence, observed tool calls and outputs were captured, known failure conditions were detected, and the final output followed a recorded causal path.
+
+## What PathProof does not prove
+
+PathProof does not by itself prove factual correctness, ethical correctness, legal compliance, absence of hidden bias, real-world safety, legal admissibility of evidence, or cryptographic authenticity unless an external signing layer is added.
+
+PathProof should be used as one assurance layer within a broader governance and safety system.
+
+## Local-first design
+
+PathProof does not require an external service by default. Run data can remain on the user's machine or inside the organization's own environment.
+
+## Testing
+
+The test suite runs automatically on Python 3.10, 3.11, 3.12, and 3.13.
+
+```bash
+python -m pytest -q
+```
+
+## Project links
+
+- Source: https://github.com/BeboBebo007/pathproof-ai
+- Issues: https://github.com/BeboBebo007/pathproof-ai/issues
+- PyPI: https://pypi.org/project/pathproof-ai/
+
+## License
+
+Apache License 2.0.

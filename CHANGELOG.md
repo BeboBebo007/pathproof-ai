@@ -1,23 +1,15 @@
 # Changelog
 
+## 0.2.0rc2
+
+- Clarified that PathProof verifies AI-agent execution paths, not filesystem paths.
+- Corrected release-status wording.
+- Added explicit scope: what PathProof proves and does not prove.
+- Added GitHub Actions tests for Python 3.10–3.13.
+- Added contribution guidance and issue templates.
+- Added the full Apache License 2.0 text and modern SPDX metadata.
+- Improved installation and quick-start documentation.
+
 ## 0.2.0rc1
 
-First public release candidate.
-
-### Included
-
-- Local-first run and event monitoring
-- Tool-call policy enforcement
-- Human approval gates
-- Failure classification
-- Text and JSON reports
-- SQLite, JSON, and memory storage
-- Evidence fingerprints
-- Regression-case generation and checking
-- Causal evidence graph
-- Detection of successful-looking results produced through unsafe paths
-
-### Release status
-
-This is a release candidate intended for controlled testing before a stable public release.
-The API may still change before version 1.0.
+- First public release candidate.

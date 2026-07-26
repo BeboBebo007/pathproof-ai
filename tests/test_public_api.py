@@ -2,7 +2,7 @@ import pathproof
 
 
 def test_public_version():
-    assert pathproof.__version__ == "0.2.0rc1"
+    assert pathproof.__version__ == "0.2.0rc2"
 
 
 def test_public_api_exports():
