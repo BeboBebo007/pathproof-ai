@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pathproof-ai"
+version = "0.2.0rc1"
+description = "Local-first assurance and observability for AI agents"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+  {name = "Bassam Alkarishy"}
+]
+license = {text = "Apache-2.0"}
+keywords = ["ai-agents", "observability", "assurance", "guardrails", "evaluation"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13"
+]
+
+[project.scripts]
+pathproof = "pathproof.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["pathproof*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+
+[project.urls]
+Homepage = "https://github.com/BeboBebo007/pathproof-ai"
+Documentation = "https://github.com/BeboBebo007/pathproof-ai#readme"
+Issues = "https://github.com/BeboBebo007/pathproof-ai/issues"
+
+
+[project.optional-dependencies]
+dev = [
+  "build>=1.2",
+  "pytest>=8",
+  "pytest-cov>=5",
+  "twine>=5",
+]
+
+
+[tool.setuptools.package-data]
+pathproof = ["py.typed"]

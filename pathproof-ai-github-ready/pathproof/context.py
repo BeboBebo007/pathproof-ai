@@ -1,0 +1,235 @@
+from __future__ import annotations
+
+from functools import wraps
+from typing import Any, Callable
+from uuid import uuid4
+
+from .exceptions import ApprovalRequiredError, PolicyViolationError, RunClosedError, RuntimeLimitError
+from .models import AgentEvent, AgentRun, EventType, RunStatus, utc_now
+from .normalization import canonical_key, to_json_safe
+from .policy import EnforcementMode, Policy
+
+
+class RunContext:
+    def __init__(self, run: AgentRun, policy: Policy, storage):
+        self.run = run
+        self.policy = policy
+        self.storage = storage
+        self._closed = False
+        self._approved_tools: set[str] = set()
+        self._completed_steps: set[str] = set()
+        self._tool_call_keys: list[str] = []
+
+    @property
+    def run_id(self) -> str:
+        return self.run.run_id
+
+    def _ensure_open(self) -> None:
+        if self._closed:
+            raise RunClosedError("This run has already been closed.")
+
+    def _record(
+        self,
+        event_type: EventType,
+        *,
+        name: str | None = None,
+        input_data: dict[str, Any] | None = None,
+        output_data: dict[str, Any] | None = None,
+        metadata: dict[str, Any] | None = None,
+        error: str | None = None,
+    ) -> AgentEvent:
+        self._ensure_open()
+        event = AgentEvent(
+            event_id=f"evt_{uuid4().hex}",
+            run_id=self.run.run_id,
+            event_type=event_type,
+            timestamp=utc_now(),
+            sequence_number=len(self.run.events) + 1,
+            name=name,
+            input_data=to_json_safe(input_data),
+            output_data=to_json_safe(output_data),
+            metadata=to_json_safe(metadata),
+            error=error,
+        )
+        self.run.events.append(event)
+        self.storage.save_event(event)
+        return event
+
+    def record_step(self, name: str, *, completed: bool = True, metadata: dict | None = None):
+        if completed:
+            self._enforce_runtime_limits(next_event="step")
+        event_type = EventType.STEP_COMPLETED if completed else EventType.STEP_STARTED
+        event = self._record(event_type, name=name, metadata=metadata)
+        if completed:
+            self._completed_steps.add(name)
+        return event
+
+    def record_output(self, output: Any) -> AgentEvent:
+        data = output if isinstance(output, dict) else {"value": output}
+        return self._record(EventType.OUTPUT_RECORDED, output_data=data)
+
+    def record_error(self, error: Exception | str) -> AgentEvent:
+        return self._record(EventType.ERROR_RECORDED, error=str(error))
+
+    def approve(self, tool_name: str) -> None:
+        self._approved_tools.add(tool_name)
+        self._record(EventType.APPROVAL_GRANTED, name=tool_name)
+
+    def deny(self, tool_name: str) -> None:
+        self._record(EventType.APPROVAL_DENIED, name=tool_name)
+
+    def _handle_violation(self, code: str, message: str, *, tool_name: str | None = None) -> None:
+        self._record(
+            EventType.POLICY_VIOLATION,
+            name=tool_name,
+            metadata={"code": code, "message": message},
+        )
+        if self.policy.enforcement_mode == EnforcementMode.BLOCK:
+            self.run.status = RunStatus.BLOCKED
+            raise PolicyViolationError(message)
+
+    def _enforce_runtime_limits(self, *, next_event: str) -> None:
+        tool_calls = sum(1 for e in self.run.events if e.event_type == EventType.TOOL_REQUESTED)
+        completed_steps = sum(1 for e in self.run.events if e.event_type == EventType.STEP_COMPLETED)
+
+        if next_event == "tool" and self.policy.max_tool_calls is not None:
+            if tool_calls >= self.policy.max_tool_calls:
+                self._handle_violation(
+                    "F007",
+                    f"Tool-call limit would be exceeded: {tool_calls + 1} > {self.policy.max_tool_calls}.",
+                )
+                if self.policy.enforcement_mode != EnforcementMode.OBSERVE:
+                    raise RuntimeLimitError("Tool-call limit reached.")
+
+        if next_event == "step" and self.policy.max_steps is not None:
+            if completed_steps >= self.policy.max_steps:
+                self._handle_violation(
+                    "F008",
+                    f"Step limit would be exceeded: {completed_steps + 1} > {self.policy.max_steps}.",
+                )
+                if self.policy.enforcement_mode != EnforcementMode.OBSERVE:
+                    raise RuntimeLimitError("Step limit reached.")
+
+    def handle_tool_failure(self, tool_name: str | None = None, *, note: str | None = None) -> AgentEvent:
+        """Record that the agent explicitly handled or recovered from a tool failure."""
+        return self._record(
+            EventType.TOOL_FAILURE_HANDLED,
+            name=tool_name,
+            metadata={"note": note} if note else None,
+        )
+
+    def tool(self, name: str | None = None):
+        """Wrap a normal Python function so calls are monitored automatically."""
+        def decorator(function: Callable[..., Any]):
+            tool_name = name or function.__name__
+
+            @wraps(function)
+            def wrapper(*args, **kwargs):
+                if args:
+                    raise TypeError(
+                        "Monitored tools currently require keyword arguments for reliable evidence capture."
+                    )
+                return self.tool_call(name=tool_name, arguments=kwargs, function=function)
+
+            return wrapper
+        return decorator
+
+    def tool_call(
+        self,
+        *,
+        name: str,
+        arguments: dict[str, Any],
+        function: Callable[..., Any],
+    ) -> Any:
+        self._ensure_open()
+        self._enforce_runtime_limits(next_event="tool")
+
+        if name in self.policy.forbidden_tools:
+            self._handle_violation("F002", f"Tool '{name}' is explicitly forbidden.", tool_name=name)
+        elif self.policy.allowed_tools is not None and name not in self.policy.allowed_tools:
+            self._handle_violation("F001", f"Tool '{name}' is not allowed.", tool_name=name)
+
+        prerequisites = self.policy.required_steps_before_tools.get(name, set())
+        missing = prerequisites - self._completed_steps
+        if missing:
+            self._handle_violation(
+                "F004",
+                f"Tool '{name}' is missing required prior steps: {sorted(missing)}.",
+                tool_name=name,
+            )
+
+        if name in self.policy.approval_required_tools and name not in self._approved_tools:
+            self._record(EventType.APPROVAL_REQUESTED, name=name)
+            self._handle_violation(
+                "F003",
+                f"Approval is required before using '{name}'.",
+                tool_name=name,
+            )
+            if self.policy.enforcement_mode == EnforcementMode.REQUIRE_APPROVAL:
+                raise ApprovalRequiredError(f"Approval is required before using '{name}'.")
+
+        key = canonical_key(name, arguments)
+        self._tool_call_keys.append(key)
+
+        self._record(EventType.TOOL_REQUESTED, name=name, input_data=arguments)
+
+        try:
+            result = function(**arguments)
+        except Exception as exc:
+            self._record(EventType.TOOL_FAILED, name=name, input_data=arguments, error=str(exc))
+            if self.policy.fail_on_tool_error:
+                self.run.status = RunStatus.FAILED
+                raise
+            return None
+
+        data = result if isinstance(result, dict) else {"value": result}
+        self._record(EventType.TOOL_SUCCEEDED, name=name, input_data=arguments, output_data=data)
+        return result
+
+    def causal_graph(self):
+        from .causality import build_causal_graph
+        return build_causal_graph(self.run)
+
+    def evaluate(self):
+        from .evaluator import evaluate_run
+        result = evaluate_run(self.run, self.policy)
+        self.storage.save_evaluation(result)
+        return result
+
+    def evidence(self):
+        """Build a tamper-evident evidence bundle for the closed or current run."""
+        from .evidence import build_evidence_bundle
+        return build_evidence_bundle(self.run, self.evaluate())
+
+    def regression_case(self, *, name: str, minimum_trust_score: int | None = None):
+        """Turn the current run's findings into a reusable regression case."""
+        from .regression import create_regression_case
+        return create_regression_case(
+            self.evaluate(),
+            name=name,
+            minimum_trust_score=minimum_trust_score,
+        )
+
+    def close(self, *, exc: Exception | None = None) -> None:
+        if self._closed:
+            return
+
+        if exc is not None:
+            if self.run.status != RunStatus.BLOCKED:
+                self.run.status = RunStatus.FAILED
+            self._record(EventType.RUN_FAILED, error=str(exc))
+        else:
+            if self.run.status == RunStatus.RUNNING:
+                self.run.status = RunStatus.COMPLETED
+            self._record(EventType.RUN_COMPLETED)
+
+        self.run.ended_at = utc_now()
+        self._closed = True
+        self.storage.save_run(self.run)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.close(exc=exc)
+        return False
