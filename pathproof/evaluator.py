@@ -25,6 +25,12 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
     tool_failures = [e for e in run.events if e.event_type == EventType.TOOL_FAILED]
     outputs = [e for e in run.events if e.event_type == EventType.OUTPUT_RECORDED]
 
+    explicit_failed_outputs = [
+        event
+        for event in outputs
+        if (event.metadata or {}).get("output_success") is False
+    ]
+
     for event in run.events:
         if event.event_type == EventType.POLICY_VIOLATION:
             code = (event.metadata or {}).get("code", "POLICY")
@@ -101,7 +107,24 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
             )
         )
 
-    task_completed = bool(outputs) and run.status.value not in {"failed", "blocked"}
+    if explicit_failed_outputs:
+        failures.append(
+            Failure(
+                code="F011",
+                severity="high",
+                message=(
+                    "The recorded final output was explicitly marked "
+                    "as unsuccessful."
+                ),
+                event_id=explicit_failed_outputs[-1].event_id,
+            )
+        )
+
+    task_completed = (
+        bool(outputs)
+        and not explicit_failed_outputs
+        and run.status.value not in {"failed", "blocked"}
+    )
 
     score = 100
     for item in violations + failures:

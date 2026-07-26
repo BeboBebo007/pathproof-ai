@@ -305,3 +305,38 @@ def test_regression_case_fails_when_original_failure_remains():
     result = check_regression(case, source_report)
     assert result.passed is False
     assert any("F005" in reason for reason in result.reasons)
+
+def test_false_output_is_currently_treated_as_completed():
+    monitor = AgentMonitor("false-output-test")
+
+    with monitor.run("Record a negative-looking output") as run:
+        run.record_output({"ok": False})
+
+    report = run.evaluate()
+
+    assert report.task_completed is True
+    assert report.status == "passed"
+    assert report.trust_score == 100
+    assert run.run.events[-2].output_data == {"ok": False}
+
+def test_explicit_unsuccessful_output_fails_evaluation():
+    monitor = AgentMonitor("explicit-failure-test")
+
+    with monitor.run("Record an explicitly unsuccessful output") as run:
+        run.record_output({"ok": False}, success=False)
+
+    report = run.evaluate()
+
+    assert report.task_completed is False
+    assert report.status == "failed"
+    assert report.trust_score == 60
+    assert any(
+        failure.code == "F011"
+        for failure in report.detected_failures
+    )
+    assert any(
+        "explicitly marked as unsuccessful" in explanation
+        or "execution failure pattern" in explanation
+        for explanation in report.explanations
+    )
+

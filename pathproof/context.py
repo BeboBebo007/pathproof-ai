@@ -64,9 +64,23 @@ class RunContext:
             self._completed_steps.add(name)
         return event
 
-    def record_output(self, output: Any) -> AgentEvent:
+    def record_output(
+        self,
+        output: Any,
+        *,
+        success: bool | None = None,
+    ) -> AgentEvent:
         data = output if isinstance(output, dict) else {"value": output}
-        return self._record(EventType.OUTPUT_RECORDED, output_data=data)
+
+        metadata = None
+        if success is not None:
+            metadata = {"output_success": success}
+
+        return self._record(
+            EventType.OUTPUT_RECORDED,
+            output_data=data,
+            metadata=metadata,
+        )
 
     def record_error(self, error: Exception | str) -> AgentEvent:
         return self._record(EventType.ERROR_RECORDED, error=str(error))
