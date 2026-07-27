@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0rc3
+
+- Added an explicit `success` outcome to `RunContext.record_output`.
+- Added failure code `F011` for explicitly unsuccessful final outputs.
+- Defined the latest recorded output as the final outcome when multiple outputs exist.
+- Preserved backward compatibility when no explicit outcome is supplied.
+- Added dedicated output-outcome tests covering success, failure, recovery, and regression.
+- Clarified that `trust_score` measures execution-path integrity and policy compliance.
+
 ## 0.2.0rc2
 
 - Clarified that PathProof verifies AI-agent execution paths, not filesystem paths.
