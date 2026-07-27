@@ -1,4 +1,4 @@
-__version__ = "0.2.0rc2"
+__version__ = "0.2.0rc3"
 from .monitor import AgentMonitor
 from .policy import Policy, EnforcementMode
 from .observe import observe

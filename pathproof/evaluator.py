@@ -25,11 +25,20 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
     tool_failures = [e for e in run.events if e.event_type == EventType.TOOL_FAILED]
     outputs = [e for e in run.events if e.event_type == EventType.OUTPUT_RECORDED]
 
-    explicit_failed_outputs = [
-        event
-        for event in outputs
-        if (event.metadata or {}).get("output_success") is False
-    ]
+    # The latest recorded output is the final outcome.
+    # Earlier outputs remain part of the execution evidence.
+    final_output = outputs[-1] if outputs else None
+    final_output_success = (
+        (final_output.metadata or {}).get("output_success")
+        if final_output is not None
+        else None
+    )
+
+    explicit_failed_outputs = (
+        [final_output]
+        if final_output_success is False
+        else []
+    )
 
     for event in run.events:
         if event.event_type == EventType.POLICY_VIOLATION:

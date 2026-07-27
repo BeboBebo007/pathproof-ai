@@ -14,7 +14,7 @@ detecting unsafe execution paths, and producing evidence that explains how an ou
 
 ## Current status
 
-- Current release candidate: `0.2.0rc2`
+- Current release candidate: `0.2.0rc3`
 - Public release candidate; suitable for evaluation, prototyping, and controlled internal testing
 - Not yet recommended as the sole control layer for production-critical or regulated systems
 
@@ -27,7 +27,7 @@ An AI agent may produce a plausible result while taking an unsafe path to get th
 - Run and event recording
 - Tool-call monitoring
 - Policy enforcement, call limits, prerequisites, and approval gates
-- Failure classification and explainable trust scoring
+- Failure classification and explainable execution-path trust scoring
 - Text and JSON reports
 - Memory, JSON, and SQLite storage
 - Evidence fingerprints and evidence bundles
@@ -43,7 +43,7 @@ pip install pathproof-ai
 For this release candidate:
 
 ```bash
-pip install pathproof-ai==0.2.0rc2
+pip install pathproof-ai==0.2.0rc3
 ```
 
 ## Quick start
@@ -53,7 +53,7 @@ from pathproof import AgentMonitor
 
 monitor = AgentMonitor("support-agent")
 run = monitor.run("Answer a customer request")
-run.record_output({"answer": "Request completed"})
+run.record_output({"answer": "Request completed"}, success=True)
 run.close()
 report = run.evaluate()
 print(report.status, report.trust_score)
@@ -64,6 +64,44 @@ Expected output:
 ```text
 passed 100
 ```
+
+## Explicit output outcomes
+
+PathProof records outputs without guessing their semantic meaning.
+
+Use an explicit outcome when the application knows whether the final result succeeded:
+
+```python
+run.record_output(
+    {"answer": "Request completed"},
+    success=True,
+)
+```
+
+An explicitly unsuccessful result can be recorded with:
+
+```python
+run.record_output(
+    {"ok": False, "reason": "The requested operation failed"},
+    success=False,
+)
+```
+
+When `success=False`:
+
+- the task is marked as not completed;
+- failure code `F011` is recorded;
+- the evaluation status becomes `failed`;
+- the execution-path trust score is reduced.
+
+When `success` is omitted, PathProof preserves backward compatibility and
+records the output without making a semantic judgment about its content.
+
+When multiple outputs are recorded, the latest output is treated as the final
+outcome. Earlier outputs remain part of the execution evidence.
+
+`trust_score` measures recorded execution-path integrity and policy compliance.
+It does not by itself prove that the output is factually correct.
 
 ## What PathProof proves
 
