@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0rc4
+
+- Added `OutputValidationResult` as a public validation model.
+- Added custom local validators to `RunContext.record_output`.
+- Added successful, unsuccessful, and indeterminate validator outcomes.
+- Added failure code `F012` for validator exceptions and invalid return types.
+- Preserved explicit `success` as the highest-priority verdict.
+- Preserved backward compatibility when no validator is supplied.
+- Added ten dedicated validator tests.
+- Verified the full suite on Python 3.10, 3.11, 3.12, and 3.13.
+
 ## 0.2.0rc3
 
 - Added an explicit `success` outcome to `RunContext.record_output`.
