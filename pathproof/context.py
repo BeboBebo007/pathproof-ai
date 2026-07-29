@@ -5,7 +5,14 @@ from typing import Any, Callable
 from uuid import uuid4
 
 from .exceptions import ApprovalRequiredError, PolicyViolationError, RunClosedError, RuntimeLimitError
-from .models import AgentEvent, AgentRun, EventType, RunStatus, utc_now
+from .models import (
+    AgentEvent,
+    AgentRun,
+    EventType,
+    OutputValidationResult,
+    RunStatus,
+    utc_now,
+)
 from .normalization import canonical_key, to_json_safe
 from .policy import EnforcementMode, Policy
 
@@ -69,12 +76,41 @@ class RunContext:
         output: Any,
         *,
         success: bool | None = None,
+        validator: Callable[
+            [dict[str, Any]],
+            OutputValidationResult,
+        ] | None = None,
     ) -> AgentEvent:
         data = output if isinstance(output, dict) else {"value": output}
+        metadata: dict[str, Any] | None = None
 
-        metadata = None
+        # An explicit verdict always has priority.
         if success is not None:
             metadata = {"output_success": success}
+
+        elif validator is not None:
+            metadata = {"validator_applied": True}
+
+            try:
+                validation = validator(data)
+
+                if not isinstance(validation, OutputValidationResult):
+                    raise TypeError(
+                        "Output validator must return OutputValidationResult."
+                    )
+
+            except Exception as exc:
+                metadata["validator_error"] = str(exc)
+
+            else:
+                metadata.update(
+                    {
+                        "output_success": validation.success,
+                        "validation_code": validation.code,
+                        "validation_message": validation.message,
+                        "validation_details": validation.details,
+                    }
+                )
 
         return self._record(
             EventType.OUTPUT_RECORDED,

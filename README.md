@@ -14,7 +14,7 @@ detecting unsafe execution paths, and producing evidence that explains how an ou
 
 ## Current status
 
-- Current release candidate: `0.2.0rc3`
+- Current release candidate: `0.2.0rc4` — PathProof Preview 4: Verified Outcomes
 - Public release candidate; suitable for evaluation, prototyping, and controlled internal testing
 - Not yet recommended as the sole control layer for production-critical or regulated systems
 
@@ -28,6 +28,7 @@ An AI agent may produce a plausible result while taking an unsafe path to get th
 - Tool-call monitoring
 - Policy enforcement, call limits, prerequisites, and approval gates
 - Failure classification and explainable execution-path trust scoring
+- Custom local output validators with explicit success, failure, and indeterminate outcomes
 - Text and JSON reports
 - Memory, JSON, and SQLite storage
 - Evidence fingerprints and evidence bundles
@@ -43,7 +44,7 @@ pip install pathproof-ai
 For this release candidate:
 
 ```bash
-pip install pathproof-ai==0.2.0rc3
+pip install pathproof-ai==0.2.0rc4
 ```
 
 ## Quick start
@@ -102,6 +103,54 @@ outcome. Earlier outputs remain part of the execution evidence.
 
 `trust_score` measures recorded execution-path integrity and policy compliance.
 It does not by itself prove that the output is factually correct.
+
+## Custom output validators
+
+PathProof Preview 4 adds explicit, local output validators.
+A validator can classify the final output as successful, unsuccessful,
+or indeterminate without relying on hidden semantic guessing.
+
+```python
+from pathproof import AgentMonitor, OutputValidationResult
+
+
+def validate_output(output):
+    if output.get("ok") is True:
+        return OutputValidationResult(
+            success=True,
+            code="OUTPUT_OK",
+            message="The output satisfies the required conditions.",
+        )
+
+    return OutputValidationResult(
+        success=False,
+        code="OUTPUT_INVALID",
+        message="The output does not satisfy the required conditions.",
+    )
+
+
+monitor = AgentMonitor("validated-agent")
+
+with monitor.run("Produce a validated result") as run:
+    run.record_output(
+        {"ok": True},
+        validator=validate_output,
+    )
+
+report = run.evaluate()
+print(report.status, report.trust_score)
+```
+
+Validator outcomes:
+
+- `success=True`: the validator accepts the final output.
+- `success=False`: PathProof records failure code `F011`.
+- `success=None`: the evaluation returns a validation warning.
+- Validator exceptions or invalid return types produce failure code `F012`.
+- An explicit `success=True` or `success=False` takes priority over the validator.
+
+Validators are local, deterministic, and controlled by the application.
+They do not provide automatic factual verification.
 
 ## What PathProof proves
 

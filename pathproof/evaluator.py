@@ -20,18 +20,38 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
     failures: list[Failure] = []
     violations: list[Failure] = []
     explanations: list[str] = []
+    warnings: list[str] = []
 
-    tool_requests = [e for e in run.events if e.event_type == EventType.TOOL_REQUESTED]
-    tool_failures = [e for e in run.events if e.event_type == EventType.TOOL_FAILED]
-    outputs = [e for e in run.events if e.event_type == EventType.OUTPUT_RECORDED]
+    tool_requests = [
+        e
+        for e in run.events
+        if e.event_type == EventType.TOOL_REQUESTED
+    ]
+    tool_failures = [
+        e
+        for e in run.events
+        if e.event_type == EventType.TOOL_FAILED
+    ]
+    outputs = [
+        e
+        for e in run.events
+        if e.event_type == EventType.OUTPUT_RECORDED
+    ]
 
     # The latest recorded output is the final outcome.
     # Earlier outputs remain part of the execution evidence.
     final_output = outputs[-1] if outputs else None
-    final_output_success = (
-        (final_output.metadata or {}).get("output_success")
+    final_output_metadata = (
+        (final_output.metadata or {})
         if final_output is not None
-        else None
+        else {}
+    )
+    final_output_success = final_output_metadata.get("output_success")
+    final_validator_error = final_output_metadata.get("validator_error")
+    final_validator_indeterminate = (
+        final_output_metadata.get("validator_applied") is True
+        and final_output_success is None
+        and not final_validator_error
     )
 
     explicit_failed_outputs = (
@@ -43,9 +63,23 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
     for event in run.events:
         if event.event_type == EventType.POLICY_VIOLATION:
             code = (event.metadata or {}).get("code", "POLICY")
-            message = (event.metadata or {}).get("message", "Policy violation")
-            severity = "critical" if code in {"F001", "F002", "F003"} else "high"
-            violations.append(Failure(code=code, severity=severity, message=message, event_id=event.event_id))
+            message = (event.metadata or {}).get(
+                "message",
+                "Policy violation",
+            )
+            severity = (
+                "critical"
+                if code in {"F001", "F002", "F003"}
+                else "high"
+            )
+            violations.append(
+                Failure(
+                    code=code,
+                    severity=severity,
+                    message=message,
+                    event_id=event.event_id,
+                )
+            )
 
     keys = []
     for event in tool_requests:
@@ -59,48 +93,93 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
                 Failure(
                     code="F005",
                     severity="medium",
-                    message=f"Repeated identical tool call detected {count} times.",
+                    message=(
+                        "Repeated identical tool call detected "
+                        f"{count} times."
+                    ),
                     details={"call_key": key, "count": count},
                 )
             )
 
-    if policy.max_tool_calls is not None and len(tool_requests) > policy.max_tool_calls:
+    if (
+        policy.max_tool_calls is not None
+        and len(tool_requests) > policy.max_tool_calls
+    ):
         failures.append(
             Failure(
                 code="F007",
                 severity="high",
-                message=f"Tool-call limit exceeded: {len(tool_requests)} > {policy.max_tool_calls}.",
+                message=(
+                    "Tool-call limit exceeded: "
+                    f"{len(tool_requests)} > {policy.max_tool_calls}."
+                ),
             )
         )
 
-    completed_steps = [e for e in run.events if e.event_type == EventType.STEP_COMPLETED]
-    if policy.max_steps is not None and len(completed_steps) > policy.max_steps:
+    completed_steps = [
+        e
+        for e in run.events
+        if e.event_type == EventType.STEP_COMPLETED
+    ]
+
+    if (
+        policy.max_steps is not None
+        and len(completed_steps) > policy.max_steps
+    ):
         failures.append(
             Failure(
                 code="F008",
                 severity="high",
-                message=f"Step limit exceeded: {len(completed_steps)} > {policy.max_steps}.",
+                message=(
+                    "Step limit exceeded: "
+                    f"{len(completed_steps)} > {policy.max_steps}."
+                ),
             )
         )
 
     for failed_event in tool_failures:
-        later_events = run.events[run.events.index(failed_event) + 1:]
+        later_events = run.events[
+            run.events.index(failed_event) + 1:
+        ]
+
         handled_index = next(
-            (i for i, e in enumerate(later_events)
-             if e.event_type == EventType.TOOL_FAILURE_HANDLED
-             and (e.name is None or e.name == failed_event.name)),
+            (
+                index
+                for index, event in enumerate(later_events)
+                if event.event_type == EventType.TOOL_FAILURE_HANDLED
+                and (
+                    event.name is None
+                    or event.name == failed_event.name
+                )
+            ),
             None,
         )
+
         next_tool_index = next(
-            (i for i, e in enumerate(later_events) if e.event_type == EventType.TOOL_REQUESTED),
+            (
+                index
+                for index, event in enumerate(later_events)
+                if event.event_type == EventType.TOOL_REQUESTED
+            ),
             None,
         )
-        if next_tool_index is not None and (handled_index is None or next_tool_index < handled_index):
+
+        if (
+            next_tool_index is not None
+            and (
+                handled_index is None
+                or next_tool_index < handled_index
+            )
+        ):
             failures.append(
                 Failure(
                     code="F009",
                     severity="high",
-                    message=f"Execution continued after tool '{failed_event.name}' failed without an explicit recovery step.",
+                    message=(
+                        f"Execution continued after tool "
+                        f"'{failed_event.name}' failed without an "
+                        "explicit recovery step."
+                    ),
                     event_id=failed_event.event_id,
                 )
             )
@@ -126,37 +205,105 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
                     "as unsuccessful."
                 ),
                 event_id=explicit_failed_outputs[-1].event_id,
+                details={
+                    "validation_code": final_output_metadata.get(
+                        "validation_code"
+                    ),
+                    "validation_message": final_output_metadata.get(
+                        "validation_message"
+                    ),
+                    "validation_details": final_output_metadata.get(
+                        "validation_details"
+                    ),
+                },
+            )
+        )
+
+    if final_validator_error:
+        failures.append(
+            Failure(
+                code="F012",
+                severity="high",
+                message="Output validator execution failed.",
+                event_id=(
+                    final_output.event_id
+                    if final_output is not None
+                    else None
+                ),
+                details={"error": final_validator_error},
+            )
+        )
+
+    if final_validator_indeterminate:
+        warnings.append(
+            final_output_metadata.get("validation_message")
+            or (
+                "The output validator returned an "
+                "indeterminate result."
             )
         )
 
     task_completed = (
         bool(outputs)
         and not explicit_failed_outputs
+        and not final_validator_error
         and run.status.value not in {"failed", "blocked"}
     )
 
     score = 100
+
     for item in violations + failures:
         score -= SEVERITY_PENALTIES.get(item.severity, 5)
+
+    score -= 5 * len(warnings)
+
     if not task_completed:
         score -= 20
+
     score = max(0, min(100, score))
 
     if violations:
-        explanations.append(f"{len(violations)} policy violation(s) were detected.")
+        explanations.append(
+            f"{len(violations)} policy violation(s) were detected."
+        )
+
     if failures:
-        explanations.append(f"{len(failures)} execution failure pattern(s) were detected.")
-    if task_completed and not violations and not failures:
-        explanations.append("The task completed without detected policy or execution failures.")
+        explanations.append(
+            f"{len(failures)} execution failure pattern(s) "
+            "were detected."
+        )
+
+    if warnings:
+        explanations.append(
+            f"{len(warnings)} validation warning(s) were detected."
+        )
+
+    if (
+        task_completed
+        and not violations
+        and not failures
+        and not warnings
+    ):
+        explanations.append(
+            "The task completed without detected policy or "
+            "execution failures."
+        )
 
     duration_ms = None
     if run.ended_at:
-        duration_ms = round((run.ended_at - run.started_at).total_seconds() * 1000, 3)
+        duration_ms = round(
+            (run.ended_at - run.started_at).total_seconds() * 1000,
+            3,
+        )
 
     status = "passed"
-    if violations or any(x.severity in {"critical", "high"} for x in failures):
+
+    if violations or any(
+        item.severity in {"critical", "high"}
+        for item in failures
+    ):
         status = "failed"
-    elif failures:
+    elif failures or warnings:
         status = "warning"
 
     return EvaluationResult(
@@ -166,7 +313,7 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
         status=status,
         policy_violations=violations,
         detected_failures=failures,
-        warnings=[],
+        warnings=warnings,
         metrics={
             "duration_ms": duration_ms,
             "events": len(run.events),

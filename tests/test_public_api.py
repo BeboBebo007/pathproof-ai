@@ -2,12 +2,13 @@ import pathproof
 
 
 def test_public_version():
-    assert pathproof.__version__ == "0.2.0rc3"
+    assert pathproof.__version__ == "0.2.0rc4"
 
 
 def test_public_api_exports():
     required = {
         "AgentMonitor",
+        "OutputValidationResult",
         "Policy",
         "EnforcementMode",
         "observe",

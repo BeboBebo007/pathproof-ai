@@ -1,8 +1,15 @@
-__version__ = "0.2.0rc3"
+__version__ = "0.2.0rc4"
 from .monitor import AgentMonitor
 from .policy import Policy, EnforcementMode
 from .observe import observe
-from .models import AgentRun, AgentEvent, EvaluationResult, RunStatus, EventType
+from .models import (
+    AgentRun,
+    AgentEvent,
+    EvaluationResult,
+    OutputValidationResult,
+    RunStatus,
+    EventType,
+)
 from .storage import MemoryStorage, JsonStorage, SQLiteStorage
 from .compare import compare_runs
 from .causality import CausalGraph, EvidenceLink, build_causal_graph
@@ -18,6 +25,7 @@ __all__ = [
     "AgentRun",
     "AgentEvent",
     "EvaluationResult",
+    "OutputValidationResult",
     "RunStatus",
     "EventType",
     "MemoryStorage",
