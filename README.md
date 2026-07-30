@@ -66,6 +66,48 @@ Expected output:
 passed 100
 ```
 
+## Policy enforcement modes
+
+> **Important:** `Policy` uses `EnforcementMode.OBSERVE` by default.
+> Violations are recorded and evaluated, but the guarded tool call is not
+> automatically blocked.
+
+Use explicit blocking when a declared policy violation must prevent execution:
+
+```python
+from pathproof import AgentMonitor, EnforcementMode, Policy
+
+policy = Policy(
+    allowed_tools={"safe_tool"},
+    enforcement_mode=EnforcementMode.BLOCK,
+)
+
+monitor = AgentMonitor("controlled-agent", policy=policy)
+```
+
+The exact public API names are:
+
+```python
+enforcement_mode=EnforcementMode.BLOCK
+```
+
+not `mode=` and not `EnforcementMode.BLOCKING`.
+
+Current mode behavior:
+
+| Mode | Behavior |
+|---|---|
+| `OBSERVE` | Records violations and continues execution. This is the default. |
+| `WARN` | Records ordinary policy violations; runtime-limit breaches raise `RuntimeLimitError`. |
+| `REQUIRE_APPROVAL` | Missing required approval raises `ApprovalRequiredError`; other declared violations remain recorded unless another rule stops execution. |
+| `BLOCK` | Raises `PolicyViolationError` on a declared policy violation and prevents the guarded action from running. |
+
+See [Policy Enforcement Modes](docs/POLICY_ENFORCEMENT_MODES.md) and run:
+
+```bash
+python examples/policy_enforcement_modes.py
+```
+
 ## Explicit output outcomes
 
 PathProof records outputs without guessing their semantic meaning.
