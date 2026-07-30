@@ -183,3 +183,28 @@ python -m pytest -q
 ## License
 
 Apache License 2.0.
+
+## Real-world verified-outcomes demonstrator
+
+PathProof includes a reproducible demonstrator that separates execution-path
+assurance from final-output validation.
+
+Run it from the repository root:
+
+```bash
+python examples/verified_outcomes_demonstrator.py
+```
+
+The demonstrator executes three scenarios:
+
+1. A compliant path with a valid final output → `passed`, trust score `100`.
+2. A successful-looking output produced through an unsafe path → policy failures
+   `F003`, `F004`, and execution failure `F013`.
+3. A compliant path with an invalid final output → failure `F011`, trust score `60`.
+
+Each run generates a report, evidence bundle, and causal graph under
+`demo_artifacts/`. Generated artifacts are intentionally ignored by Git because
+run identifiers and timing metrics change between executions.
+
+See [RC4 Real-World Demonstrator](docs/RC4_REAL_WORLD_DEMONSTRATOR.md) for the
+full scenario design and interpretation.
