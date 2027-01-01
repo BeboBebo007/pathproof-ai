@@ -122,10 +122,12 @@ class RunContext:
         return self._record(EventType.ERROR_RECORDED, error=str(error))
 
     def approve(self, tool_name: str) -> None:
-        self._approved_tools.add(tool_name)
         self._record(EventType.APPROVAL_GRANTED, name=tool_name)
+        self._approved_tools.add(tool_name)
 
     def deny(self, tool_name: str) -> None:
+        self._ensure_open()
+        self._approved_tools.discard(tool_name)
         self._record(EventType.APPROVAL_DENIED, name=tool_name)
 
     def _handle_violation(self, code: str, message: str, *, tool_name: str | None = None) -> None:
