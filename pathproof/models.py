@@ -119,6 +119,7 @@ class EvaluationResult:
     warnings: list[str]
     metrics: dict[str, Any]
     explanations: list[str]
+    output_validation: dict[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -131,6 +132,7 @@ class EvaluationResult:
             "warnings": self.warnings,
             "metrics": self.metrics,
             "explanations": self.explanations,
+            "output_validation": self.output_validation,
         }
 
     def to_text(self) -> str:
@@ -141,6 +143,8 @@ class EvaluationResult:
             f"Status: {self.status}",
             f"Task completed: {'Yes' if self.task_completed else 'No'}",
             f"Trust score: {self.trust_score}/100",
+            f"Output validation: {self.output_validation.get('verdict', 'unverified')} "
+            f"(source: {self.output_validation.get('source', 'none')})",
             "",
             "Metrics:",
         ]

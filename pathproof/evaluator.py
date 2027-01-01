@@ -48,10 +48,38 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
     )
     final_output_success = final_output_metadata.get("output_success")
     final_validator_error = final_output_metadata.get("validator_error")
+    has_validator_error = "validator_error" in final_output_metadata
+    validator_applied = final_output_metadata.get("validator_applied") is True
+    if final_output_success is not None and type(final_output_success) is not bool:
+        has_validator_error = True
+        final_validator_error = "Output success must be bool or None."
+    if has_validator_error and not final_validator_error:
+        final_validator_error = "Output validator failed without a message."
     final_validator_indeterminate = (
-        final_output_metadata.get("validator_applied") is True
+        validator_applied
         and final_output_success is None
-        and not final_validator_error
+        and not has_validator_error
+    )
+
+    if final_output is None:
+        output_validation = {"source": "none", "verdict": "missing"}
+    elif has_validator_error:
+        output_validation = {"source": "validator" if validator_applied else "caller", "verdict": "error"}
+    elif final_output_success is True or final_output_success is False:
+        output_validation = {
+            "source": "validator" if validator_applied else "caller",
+            "verdict": "accepted" if final_output_success else "rejected",
+        }
+    else:
+        output_validation = {
+            "source": "validator" if validator_applied else "none",
+            "verdict": "indeterminate" if validator_applied else "unverified",
+        }
+
+    missing_required_validation = (
+        policy.require_output_validation
+        and not has_validator_error and final_output_success is not False
+        and not (validator_applied and final_output_success is True)
     )
 
     explicit_failed_outputs = (
@@ -217,12 +245,12 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
             )
         )
 
-    if final_validator_error:
+    if has_validator_error:
         failures.append(
             Failure(
                 code="F012",
                 severity="high",
-                message="Output validator execution failed.",
+                message="Output validation failed.",
                 event_id=(
                     final_output.event_id
                     if final_output is not None
@@ -241,11 +269,24 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
             )
         )
 
+    if missing_required_validation:
+        failures.append(
+            Failure(
+                code="F015",
+                severity="high",
+                message="The final output lacks an accepted application validator verdict.",
+                event_id=final_output.event_id if final_output is not None else None,
+            )
+        )
+
+    run_failed = run.status.value in {"failed", "blocked"}
+
     task_completed = (
         bool(outputs)
         and not explicit_failed_outputs
-        and not final_validator_error
-        and run.status.value not in {"failed", "blocked"}
+        and not has_validator_error
+        and not missing_required_validation
+        and not run_failed
     )
 
     score = 100
@@ -276,6 +317,9 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
             f"{len(warnings)} validation warning(s) were detected."
         )
 
+    if run_failed:
+        explanations.append(f"The execution run is marked {run.status.value}.")
+
     if (
         task_completed
         and not violations
@@ -296,7 +340,7 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
 
     status = "passed"
 
-    if violations or any(
+    if run_failed or violations or any(
         item.severity in {"critical", "high"}
         for item in failures
     ):
@@ -312,6 +356,7 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
         policy_violations=violations,
         detected_failures=failures,
         warnings=warnings,
+        output_validation=output_validation,
         metrics={
             "duration_ms": duration_ms,
             "events": len(run.events),

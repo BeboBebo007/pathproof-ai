@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fail the evaluation when the run itself failed or was blocked, even if an
+  output was recorded earlier.
+- Report the source and verdict of output validation. Add an opt-in policy
+  requiring an accepted application validator verdict (`F015`).
+- Reject non-boolean output verdicts and report empty validator exceptions as
+  `F012`.
+
 - Require unique request/result identities for evidence and recovery links.
 - Add explicit `evidence_event_ids` to output recording. Output support links
   no longer follow from event order alone.

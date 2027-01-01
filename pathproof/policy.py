@@ -22,6 +22,7 @@ class Policy:
     required_steps_before_tools: dict[str, set[str]] = field(default_factory=dict)
     fail_on_tool_error: bool = False
     enforcement_mode: EnforcementMode = EnforcementMode.OBSERVE
+    require_output_validation: bool = False
 
     def is_tool_allowed(self, tool_name: str) -> bool:
         if tool_name in self.forbidden_tools:

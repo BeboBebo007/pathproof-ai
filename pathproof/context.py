@@ -83,6 +83,8 @@ class RunContext:
         ] | None = None,
     ) -> AgentEvent:
         self._ensure_open()
+        if success is not None and type(success) is not bool:
+            raise TypeError("success must be bool or None.")
         evidence_ids = None
         if evidence_event_ids is not None:
             from .causality import eligible_output_evidence
@@ -112,9 +114,11 @@ class RunContext:
                     raise TypeError(
                         "Output validator must return OutputValidationResult."
                     )
+                if validation.success is not None and type(validation.success) is not bool:
+                    raise TypeError("Output validator success must be bool or None.")
 
             except Exception as exc:
-                metadata["validator_error"] = str(exc)
+                metadata["validator_error"] = str(exc) or type(exc).__name__
 
             else:
                 metadata.update(
@@ -314,10 +318,11 @@ class RunContext:
         if self._closed:
             return
 
-        if exc is not None:
+        if exc is not None or self.run.status in {RunStatus.FAILED, RunStatus.BLOCKED}:
             if self.run.status != RunStatus.BLOCKED:
                 self.run.status = RunStatus.FAILED
-            self._record(EventType.RUN_FAILED, error=str(exc))
+            self._record(EventType.RUN_FAILED, error=str(exc) if exc is not None else None,
+                         metadata={"status": self.run.status.value})
         else:
             if self.run.status == RunStatus.RUNNING:
                 self.run.status = RunStatus.COMPLETED

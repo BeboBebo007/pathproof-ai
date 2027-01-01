@@ -188,6 +188,11 @@ outcome. Earlier outputs remain part of the execution evidence.
 `trust_score` measures recorded execution-path integrity and policy compliance.
 It does not by itself prove that the output is factually correct.
 
+Reports expose `output_validation` with the verdict and its source. Use
+`Policy(require_output_validation=True)` to require an accepted application
+validator result. See [Output assurance](docs/OUTPUT_ASSURANCE.md) for the
+default behavior and limitations.
+
 ## Custom output validators
 
 PathProof Preview 4 adds explicit, local output validators.
