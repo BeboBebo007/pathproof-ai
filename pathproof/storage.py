@@ -55,6 +55,24 @@ class JsonStorage(MemoryStorage):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
 
+    def save_event(self, event: AgentEvent) -> None:
+        # Persist individual events independently of the final run snapshot.
+        directory = self.directory / "events" / event.run_id
+        directory.mkdir(parents=True, exist_ok=True)
+        _atomic_json(directory / f"{event.sequence_number:020d}-{event.event_id}.json", event.to_dict())
+        super().save_event(event)
+
+    def recover_events(self, run_id: str) -> list[dict]:
+        """Read persisted events, without claiming an interrupted run completed."""
+        if not run_id or Path(run_id).name != run_id or run_id in {".", ".."} or "\\" in run_id:
+            raise ValueError("Invalid run ID.")
+        directory = self.directory / "events" / run_id
+        events = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(directory.glob("*.json"))]
+        if any(e["run_id"] != run_id or e["sequence_number"] != i
+               for i, e in enumerate(events, 1)):
+            raise ValueError("Incomplete or inconsistent event journal.")
+        return events
+
     def save_run(self, run: AgentRun) -> None:
         path = self.directory / f"{run.run_id}.json"
         _atomic_json(path, run.to_dict())
