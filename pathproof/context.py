@@ -13,7 +13,7 @@ from .models import (
     RunStatus,
     utc_now,
 )
-from .normalization import canonical_key, to_json_safe
+from .normalization import to_json_safe
 from .policy import EnforcementMode, Policy
 from .privacy import redact_fields
 
@@ -27,7 +27,6 @@ class RunContext:
         self._closed = False
         self._approved_tools: set[str] = set()
         self._completed_steps: set[str] = set()
-        self._tool_call_keys: list[str] = []
         self._tool_count = 0
         self._step_count = 0
 
@@ -274,9 +273,6 @@ class RunContext:
             )
             if self.policy.enforcement_mode == EnforcementMode.REQUIRE_APPROVAL:
                 raise ApprovalRequiredError(f"Approval is required before using '{name}'.")
-
-        key = canonical_key(name, arguments)
-        self._tool_call_keys.append(key)
 
         request = self._record(
             EventType.TOOL_REQUESTED, name=name, input_data=arguments,
