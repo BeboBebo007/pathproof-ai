@@ -22,7 +22,8 @@ def test_agents_real_hooks_class():
     from pathproof.agents_adapter import make_run_hooks
     with AgentMonitor("test").run("task") as run:
         hooks = make_run_hooks(run)
-        assert isinstance(hooks, agents.RunHooks)
+        from typing import get_origin
+        assert isinstance(hooks, get_origin(agents.RunHooks) or agents.RunHooks)
         agent = agents.Agent(name="local")
         async def exercise():
             await hooks.on_agent_start(None, agent)
