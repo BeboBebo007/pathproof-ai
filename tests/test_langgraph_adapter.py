@@ -8,7 +8,7 @@ def test_sync_node():
     with AgentMonitor("test").run("task") as run:
         wrapped = observe_node(run, "node", lambda state: {"value": state["value"] + 1})
         assert wrapped({"value": 1}) == {"value": 2}
-        assert [e.event_type.value for e in run.run.events[-2:]] == ["step_started", "step_completed"]
+        assert [e.event_type.value for e in run.run.events[-2:]] == ["external_step_started", "external_step_completed"]
 
 
 def test_async_node():
@@ -24,4 +24,4 @@ def test_failure_not_completed():
     with AgentMonitor("test").run("task") as run:
         with pytest.raises(RuntimeError):
             observe_node(run, "node", node)({})
-        assert run.run.events[-1].event_type.value == "step_started"
+        assert run.run.events[-1].event_type.value == "external_step_started"

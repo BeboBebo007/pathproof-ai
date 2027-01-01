@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Separate external observations from internal steps so they cannot satisfy
+  tool prerequisites or trigger internal step limits after an external action.
+- Count completed external observations separately in evaluation metrics.
+
 - Fail the evaluation when the run itself failed or was blocked, even if an
   output was recorded earlier.
 - Report the source and verdict of output validation. Add an opt-in policy

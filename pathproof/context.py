@@ -79,6 +79,18 @@ class RunContext:
             self._completed_steps.add(name)
         return event
 
+    def record_external_step(self, name: str, *, framework: str, completed: bool = True):
+        """Record an observation without authorizing or limiting internal steps."""
+        if framework not in {"openai-agents", "langgraph", "opentelemetry"}:
+            raise ValueError("Unsupported framework.")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("Step name is required.")
+        if type(completed) is not bool:
+            raise ValueError("completed must be bool.")
+        event_type = EventType.EXTERNAL_STEP_COMPLETED if completed else EventType.EXTERNAL_STEP_STARTED
+        return self._record(event_type, name=name,
+                            metadata={"external_framework": framework, "observation_only": True})
+
     def record_output(
         self,
         output: Any,

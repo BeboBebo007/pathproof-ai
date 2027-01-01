@@ -16,6 +16,8 @@ class EventType(str, Enum):
     RUN_FAILED = "run_failed"
     STEP_STARTED = "step_started"
     STEP_COMPLETED = "step_completed"
+    EXTERNAL_STEP_STARTED = "external_step_started"
+    EXTERNAL_STEP_COMPLETED = "external_step_completed"
     TOOL_REQUESTED = "tool_requested"
     TOOL_SUCCEEDED = "tool_succeeded"
     TOOL_FAILED = "tool_failed"

@@ -346,6 +346,7 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
             "duration_ms": duration_ms,
             "events": len(run.events),
             "steps": len(completed_steps),
+            "external_steps": sum(e.event_type == EventType.EXTERNAL_STEP_COMPLETED for e in run.events),
             "tool_calls": len(tool_requests),
             "failed_tool_calls": len(tool_failures),
         },
