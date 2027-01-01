@@ -68,3 +68,29 @@ def test_block_records_violation_and_prevents_tool_execution() -> None:
 def test_public_enforcement_names_are_exact() -> None:
     assert EnforcementMode.BLOCK.value == "block"
     assert not hasattr(EnforcementMode, "BLOCKING")
+
+import pytest
+from pathproof.exceptions import PolicyViolationError, ApprovalRequiredError
+
+
+@pytest.mark.parametrize("mode,error", [
+    (EnforcementMode.BLOCK, PolicyViolationError),
+    (EnforcementMode.REQUIRE_APPROVAL, ApprovalRequiredError),
+])
+def test_denial_revokes_previous_approval(mode, error):
+    from pathproof import AgentMonitor, Policy
+    monitor = AgentMonitor("approval-test", policy=Policy(
+        approval_required_tools={"a", "b"}, enforcement_mode=mode))
+    run = monitor.run("approval lifecycle")
+    calls = []
+    run.approve("a")
+    run.approve("b")
+    run.deny("a")
+    with pytest.raises(error):
+        run.tool_call(name="a", arguments={}, function=lambda: calls.append("a"))
+    assert calls == []
+    run.tool_call(name="b", arguments={}, function=lambda: calls.append("b"))
+    run.approve("a")
+    run.tool_call(name="a", arguments={}, function=lambda: calls.append("a"))
+    assert calls == ["b", "a"]
+    run.close()
