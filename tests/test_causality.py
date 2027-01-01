@@ -61,10 +61,12 @@ def test_recovery_after_tool_failure_avoids_f014():
             arguments={},
             function=lambda: (_ for _ in ()).throw(RuntimeError("boom")),
         )
+        handled = run.handle_tool_failure("primary", note="Trying fallback")
         recovered = run.tool_call(
             name="fallback",
             arguments={},
             function=lambda: {"ok": True},
+            recovery_of=handled.metadata["failure_event_id"],
         )
         run.record_output(recovered)
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Require an explicitly linked successful tool call to resolve a prior tool
+  failure. Unrelated successes and handling notes alone no longer clear `F014`.
+- Record request and failure identifiers for recovery and document the scope
+  of inferred graph links. Existing workflows using implicit fallback success
+  need to pass `recovery_of` to `tool_call`.
+
 ## 0.2.0rc4
 
 - Added `OutputValidationResult` as a public validation model.

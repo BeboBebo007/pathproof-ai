@@ -73,6 +73,10 @@ An AI agent may produce a plausible result while taking an unsafe path to get th
 - Run comparison and regression checks
 - Causal evidence graphs and unsafe-path detection
 
+Tool recovery requires an explicitly linked successful call before the final
+output. An unrelated successful call does not clear a failure. See
+[Tool recovery evidence](docs/TOOL_RECOVERY.md) for the API and limitations.
+
 ## Installation
 
 ```bash

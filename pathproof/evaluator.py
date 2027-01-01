@@ -147,10 +147,7 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
                 index
                 for index, event in enumerate(later_events)
                 if event.event_type == EventType.TOOL_FAILURE_HANDLED
-                and (
-                    event.name is None
-                    or event.name == failed_event.name
-                )
+                and (event.metadata or {}).get("failure_event_id") == failed_event.event_id
             ),
             None,
         )
@@ -166,6 +163,7 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
 
         if (
             next_tool_index is not None
+            and (later_events[next_tool_index].metadata or {}).get("recovery_of") != failed_event.event_id
             and (
                 handled_index is None
                 or next_tool_index < handled_index

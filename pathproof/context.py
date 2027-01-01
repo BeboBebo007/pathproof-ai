@@ -162,12 +162,30 @@ class RunContext:
                 if self.policy.enforcement_mode != EnforcementMode.OBSERVE:
                     raise RuntimeLimitError("Step limit reached.")
 
-    def handle_tool_failure(self, tool_name: str | None = None, *, note: str | None = None) -> AgentEvent:
-        """Record that the agent explicitly handled or recovered from a tool failure."""
+    def handle_tool_failure(
+        self, tool_name: str | None = None, *, note: str | None = None,
+        failure_event_id: str | None = None,
+    ) -> AgentEvent:
+        """Acknowledge one pending failure. This alone does not prove recovery."""
+        from .causality import unresolved_tool_failures
+
+        self._ensure_open()
+        pending = unresolved_tool_failures(self.run.events)
+        candidates = [
+            event for event in pending.values()
+            if (tool_name is None or event.name == tool_name)
+            and (failure_event_id is None or event.event_id == failure_event_id)
+        ]
+        if len(candidates) != 1:
+            raise ValueError("Specify one unresolved tool failure in this run.")
+        failure = candidates[0]
+        metadata = {"failure_event_id": failure.event_id}
+        if note is not None:
+            metadata["note"] = note
         return self._record(
             EventType.TOOL_FAILURE_HANDLED,
-            name=tool_name,
-            metadata={"note": note} if note else None,
+            name=failure.name,
+            metadata=metadata,
         )
 
     def tool(self, name: str | None = None):
@@ -192,8 +210,14 @@ class RunContext:
         name: str,
         arguments: dict[str, Any],
         function: Callable[..., Any],
+        recovery_of: str | None = None,
     ) -> Any:
         self._ensure_open()
+        if recovery_of is not None:
+            from .causality import unresolved_tool_failures
+
+            if recovery_of not in unresolved_tool_failures(self.run.events):
+                raise ValueError("recovery_of must identify an unresolved tool failure in this run.")
         self._enforce_runtime_limits(next_event="tool")
 
         if name in self.policy.forbidden_tools:
@@ -223,19 +247,25 @@ class RunContext:
         key = canonical_key(name, arguments)
         self._tool_call_keys.append(key)
 
-        self._record(EventType.TOOL_REQUESTED, name=name, input_data=arguments)
+        request = self._record(
+            EventType.TOOL_REQUESTED, name=name, input_data=arguments,
+            metadata={"recovery_of": recovery_of} if recovery_of is not None else None,
+        )
+        result_metadata = {"request_event_id": request.event_id}
 
         try:
             result = function(**arguments)
         except Exception as exc:
-            self._record(EventType.TOOL_FAILED, name=name, input_data=arguments, error=str(exc))
+            self._record(EventType.TOOL_FAILED, name=name, input_data=arguments,
+                         error=str(exc), metadata=result_metadata)
             if self.policy.fail_on_tool_error:
                 self.run.status = RunStatus.FAILED
                 raise
             return None
 
         data = result if isinstance(result, dict) else {"value": result}
-        self._record(EventType.TOOL_SUCCEEDED, name=name, input_data=arguments, output_data=data)
+        self._record(EventType.TOOL_SUCCEEDED, name=name, input_data=arguments,
+                     output_data=data, metadata=result_metadata)
         return result
 
     def causal_graph(self):
