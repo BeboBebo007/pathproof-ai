@@ -56,6 +56,19 @@ detecting unsafe execution paths, and producing evidence that explains how an ou
 - Public release candidate; suitable for evaluation, prototyping, and controlled internal testing
 - Not yet recommended as the sole control layer for production-critical or regulated systems
 
+## Development branch guide
+
+The rehabilitation branch contains unreleased changes. Installing the published PyPI release does not install these changes.
+
+| Guide | Purpose |
+| --- | --- |
+| [Installation](docs/INSTALLATION.md) | Windows and Linux |
+| [Local dashboard](docs/DASHBOARD.md) | Offline HTML overview |
+| [Authenticated evidence](docs/AUTHENTICATED_EVIDENCE.md) | Shared-key integrity |
+| [Privacy](docs/PRIVACY.md) | Optional field redaction |
+| [External SDKs](docs/EXTERNAL_SDK_ADAPTERS.md) | Observation adapters |
+| [Benchmark](docs/EVALUATOR_BENCHMARK_2027-01-01.md) | Synthetic evaluator comparison |
+
 ## Why PathProof
 
 An AI agent may produce a plausible result while taking an unsafe path to get there. PathProof checks the operational path: tool calls, prerequisites, approvals, policy limits, recovery after failures, and the causal chain behind the final output.
