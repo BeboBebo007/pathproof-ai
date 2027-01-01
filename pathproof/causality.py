@@ -66,7 +66,6 @@ def build_causal_graph(run: AgentRun) -> CausalGraph:
     links: list[EvidenceLink] = []
 
     previous_event: AgentEvent | None = None
-    pending_tool_request: dict[str, AgentEvent] = {}
     latest_successful_tool: AgentEvent | None = None
     latest_step: AgentEvent | None = None
 
@@ -94,7 +93,6 @@ def build_causal_graph(run: AgentRun) -> CausalGraph:
             latest_step = event
 
         if event.event_type == EventType.TOOL_REQUESTED and event.name:
-            pending_tool_request[event.name] = event
             requests_by_id[event.event_id] = event
             if latest_step is not None:
                 links.append(
@@ -102,22 +100,24 @@ def build_causal_graph(run: AgentRun) -> CausalGraph:
                         source_event_id=latest_step.event_id,
                         target_event_id=event.event_id,
                         relation="authorizes_or_precedes",
-                        metadata={"step_name": latest_step.name},
+                        metadata={"step_name": latest_step.name, "basis": "temporal_heuristic"},
                     )
                 )
 
         if event.event_type in {EventType.TOOL_SUCCEEDED, EventType.TOOL_FAILED} and event.name:
             request_id = (event.metadata or {}).get("request_event_id")
-            request = (requests_by_id.get(request_id) if isinstance(request_id, str)
-                       else pending_tool_request.get(event.name))
+            request = requests_by_id.get(request_id) if isinstance(request_id, str) else None
             if request is not None and request.name != event.name:
                 request = None
+            if request is not None:
+                requests_by_id.pop(request.event_id)
             if request is not None:
                 links.append(
                     EvidenceLink(
                         source_event_id=request.event_id,
                         target_event_id=event.event_id,
                         relation="produces_result",
+                        metadata={"basis": "recorded_request_id"},
                     )
                 )
             if event.event_type == EventType.TOOL_SUCCEEDED:
