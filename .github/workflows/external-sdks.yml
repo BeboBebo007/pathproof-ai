@@ -1,0 +1,26 @@
+name: External SDK integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [rehabilitation]
+    paths:
+      - 'pathproof/**'
+      - 'tests/integration/test_external_sdks.py'
+      - '.github/workflows/external-sdks.yml'
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      OPENAI_AGENTS_DISABLE_TRACING: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -e . pytest openai-agents opentelemetry-sdk
+      - run: pip freeze
+      - run: python -c "import agents; import opentelemetry.sdk.trace"
+      - run: python -m pytest -v tests/integration/test_external_sdks.py

@@ -1,0 +1,3 @@
+# Optional SDK adapters
+
+Use make_run_hooks(run) from pathproof.agents_adapter as the hooks argument to an Agents SDK runner. Use make_span_processor(run) from pathproof.otel_adapter with a dedicated local TracerProvider. Both record observation only, not verified outcomes or authorization. Use serial execution and keep the PathProof run open until callbacks finish. Do not put secrets in agent or span names. The OpenTelemetry adapter records ended spans regardless of status; completion means observation, not success. No exporter is installed by the adapter. Tests use actual SDK classes and local spans; Agents hooks are invoked directly, not through a model-backed runner. No API credentials are required.
