@@ -1,11 +1,49 @@
-# PathProof
+<div align="center">
 
-[![PyPI version](https://img.shields.io/pypi/v/pathproof-ai.svg)](https://pypi.org/project/pathproof-ai/)
-[![Python versions](https://img.shields.io/pypi/pyversions/pathproof-ai.svg)](https://pypi.org/project/pathproof-ai/)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Tests](https://github.com/BeboBebo007/pathproof-ai/actions/workflows/tests.yml/badge.svg)](https://github.com/BeboBebo007/pathproof-ai/actions/workflows/tests.yml)
+# 🛡️ PathProof
 
-**Evidence-driven execution-path assurance for AI agents.**
+### Evidence-driven execution-path assurance for AI agents
+
+[![Release candidate](https://img.shields.io/badge/Preview-0.2.0rc4-D4AF37?style=for-the-badge)](https://pypi.org/project/pathproof-ai/)
+[![Python](https://img.shields.io/badge/Python-3.10--3.13-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![License](https://img.shields.io/badge/License-Apache_2.0-64748B?style=for-the-badge)](LICENSE)
+
+[![PyPI](https://img.shields.io/pypi/v/pathproof-ai?style=flat-square&color=2563EB)](https://pypi.org/project/pathproof-ai/)
+[![Tests](https://github.com/BeboBebo007/pathproof-ai/actions/workflows/tests.yml/badge.svg?branch=rehabilitation)](https://github.com/BeboBebo007/pathproof-ai/actions/workflows/tests.yml)
+[![Local first](https://img.shields.io/badge/Architecture-Local_first-059669?style=flat-square)](#local-first-design)
+
+[Quick start](#quick-start) · [Capabilities](#core-capabilities) · [Policy modes](#policy-enforcement-modes) · [Demonstrator](#real-world-verified-outcomes-demonstrator)
+
+</div>
+
+---
+
+> [!IMPORTANT]
+> PathProof is a release candidate for evaluation and controlled testing, not a standalone production safety or compliance guarantee.
+
+## At a glance
+
+| 🟦 Observe | 🟨 Enforce | 🟩 Validate | 🟪 Evidence |
+| :--- | :--- | :--- | :--- |
+| Record agent steps and tool calls | Apply declared policies and approval gates | Check explicit outcomes and local validators | Inspect reports, fingerprints and execution graphs |
+
+```mermaid
+flowchart LR
+    A["Agent execution"] --> B["PathProof monitoring"]
+    B --> C["Policy checks"]
+    C --> D["Recorded outcomes"]
+    D --> E["Evidence & reports"]
+    classDef blue fill:#1e40af,color:#fff,stroke:#60a5fa
+    classDef gold fill:#854d0e,color:#fff,stroke:#fbbf24
+    classDef green fill:#065f46,color:#fff,stroke:#34d399
+    classDef purple fill:#5b21b6,color:#fff,stroke:#a78bfa
+    class A,B blue
+    class C gold
+    class D green
+    class E purple
+```
+
+---
 
 > PathProof verifies the execution path of AI agents — not filesystem paths.
 
