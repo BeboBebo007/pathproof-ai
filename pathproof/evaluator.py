@@ -163,50 +163,37 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
             )
         )
 
-    for failed_event in tool_failures:
-        later_events = run.events[
-            run.events.index(failed_event) + 1:
-        ]
+    # Index the first subsequent request and acknowledgement in one reverse pass.
+    next_request = None
+    handled = set()
+    continued_without_recovery = []
+    for event in reversed(run.events):
+        if event.event_type == EventType.TOOL_REQUESTED:
+            next_request = event
+            handled.clear()
+        elif event.event_type == EventType.TOOL_FAILURE_HANDLED:
+            handled.add((event.metadata or {}).get("failure_event_id"))
+        elif event.event_type == EventType.TOOL_FAILED:
+            if (
+                next_request is not None
+                and (next_request.metadata or {}).get("recovery_of") != event.event_id
+                and event.event_id not in handled
+            ):
+                continued_without_recovery.append(event)
 
-        handled_index = next(
-            (
-                index
-                for index, event in enumerate(later_events)
-                if event.event_type == EventType.TOOL_FAILURE_HANDLED
-                and (event.metadata or {}).get("failure_event_id") == failed_event.event_id
-            ),
-            None,
-        )
-
-        next_tool_index = next(
-            (
-                index
-                for index, event in enumerate(later_events)
-                if event.event_type == EventType.TOOL_REQUESTED
-            ),
-            None,
-        )
-
-        if (
-            next_tool_index is not None
-            and (later_events[next_tool_index].metadata or {}).get("recovery_of") != failed_event.event_id
-            and (
-                handled_index is None
-                or next_tool_index < handled_index
+    for failed_event in reversed(continued_without_recovery):
+        failures.append(
+            Failure(
+                code="F009",
+                severity="high",
+                message=(
+                    f"Execution continued after tool "
+                    f"'{failed_event.name}' failed without an "
+                    "explicit recovery step."
+                ),
+                event_id=failed_event.event_id,
             )
-        ):
-            failures.append(
-                Failure(
-                    code="F009",
-                    severity="high",
-                    message=(
-                        f"Execution continued after tool "
-                        f"'{failed_event.name}' failed without an "
-                        "explicit recovery step."
-                    ),
-                    event_id=failed_event.event_id,
-                )
-            )
+        )
 
     failures.extend(detect_unsafe_success_path(run))
 
