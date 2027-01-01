@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import sqlite3
 from pathlib import Path
 from typing import Protocol
@@ -34,6 +36,19 @@ class MemoryStorage:
         return self.runs.get(run_id)
 
 
+def _atomic_json(path: Path, data: dict) -> None:
+    fd, temporary = tempfile.mkstemp(prefix=".pathproof-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(data, stream, ensure_ascii=False, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
 class JsonStorage(MemoryStorage):
     def __init__(self, directory: str | Path):
         super().__init__()
@@ -41,14 +56,23 @@ class JsonStorage(MemoryStorage):
         self.directory.mkdir(parents=True, exist_ok=True)
 
     def save_run(self, run: AgentRun) -> None:
-        super().save_run(run)
         path = self.directory / f"{run.run_id}.json"
-        path.write_text(json.dumps(run.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+        _atomic_json(path, run.to_dict())
+        super().save_run(run)
 
     def save_evaluation(self, result: EvaluationResult) -> None:
-        super().save_evaluation(result)
         path = self.directory / f"{result.run_id}.evaluation.json"
-        path.write_text(json.dumps(result.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+        _atomic_json(path, result.to_dict())
+        super().save_evaluation(result)
+
+    def get_run(self, run_id: str) -> dict | None:
+        if not run_id or Path(run_id).name != run_id or run_id in {".", ".."} or "\\" in run_id:
+            raise ValueError("Invalid run ID.")
+        path = self.directory / f"{run_id}.json"
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
 
 
 class SQLiteStorage:
