@@ -72,3 +72,31 @@ def test_recovery_after_tool_failure_avoids_f014():
 
     report = run.evaluate()
     assert not any(item.code == "F014" for item in report.detected_failures)
+
+
+def test_result_links_require_unique_explicit_request_identity():
+    from dataclasses import replace
+    from pathproof.models import EventType
+
+    monitor = AgentMonitor("identity-test")
+    with monitor.run("task") as run:
+        for value in (1, 2):
+            run.tool_call(name="search", arguments={}, function=lambda: value)
+        run.record_output({"ok": True})
+
+    events = run.run.events
+    results = [e for e in events if e.event_type == EventType.TOOL_SUCCEEDED]
+    requests = [e for e in events if e.event_type == EventType.TOOL_REQUESTED]
+    graph = build_causal_graph(run.run)
+    links = [l for l in graph.links if l.relation == "produces_result"]
+    assert {(l.source_event_id, l.target_event_id) for l in links} == {
+        (requests[0].event_id, results[0].event_id),
+        (requests[1].event_id, results[1].event_id),
+    }
+    for metadata in ({}, {"request_event_id": requests[0].event_id},
+                     {"request_event_id": "unknown"}):
+        modified = [replace(e, metadata=metadata) if e.event_id == results[1].event_id
+                    else e for e in events]
+        graph = build_causal_graph(replace(run.run, events=modified))
+        assert not any(l.relation == "produces_result" and
+                       l.target_event_id == results[1].event_id for l in graph.links)
