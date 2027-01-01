@@ -1,0 +1,53 @@
+"""Cross-feature regression tests for rehabilitation tasks 006–009."""
+import pytest
+
+from pathproof import (
+    AgentMonitor, EnforcementMode, EventType, OutputValidationResult,
+    Policy, build_causal_graph,
+)
+from pathproof.exceptions import PolicyViolationError
+
+
+@pytest.mark.parametrize("mode", [EnforcementMode.BLOCK, EnforcementMode.REQUIRE_APPROVAL])
+def test_revoked_approval_cannot_be_overridden_by_validated_output(mode):
+    policy = Policy(approval_required_tools={"write"}, enforcement_mode=mode,
+                    require_output_validation=True)
+    calls = []
+    with AgentMonitor("regression", policy=policy).run("task") as run:
+        run.approve("write")
+        run.deny("write")
+        with pytest.raises(PolicyViolationError):
+            run.tool_call(name="write", arguments={}, function=lambda: calls.append(1))
+        run.record_output("answer", validator=lambda _: OutputValidationResult(True))
+    report = run.evaluate()
+    assert not calls
+    assert report.status == "failed"
+    assert report.output_validation["verdict"] == "accepted"
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_validator_does_not_replace_explicit_recovery(linked):
+    policy = Policy(require_output_validation=True)
+    with AgentMonitor("regression", policy=policy).run("task") as run:
+        run.tool_call(name="primary", arguments={}, function=lambda: 1 / 0)
+        failure = next(e for e in run.run.events if e.event_type == EventType.TOOL_FAILED)
+        run.handle_tool_failure("primary")
+        kwargs = {"recovery_of": failure.event_id} if linked else {}
+        run.tool_call(name="backup", arguments={}, function=lambda: 1, **kwargs)
+        result = next(e for e in run.run.events if e.event_type == EventType.TOOL_SUCCEEDED)
+        output = run.record_output("answer", evidence_event_ids=[result.event_id],
+                                   validator=lambda _: OutputValidationResult(True))
+    report = run.evaluate()
+    assert ("F014" in {f.code for f in report.detected_failures}) is not linked
+    assert report.status == ("passed" if linked else "failed")
+    assert any(l.source_event_id == result.event_id and l.target_event_id == output.event_id
+               and l.relation == "supports_output" for l in build_causal_graph(run.run).links)
+
+
+def test_explicit_evidence_does_not_replace_output_validation():
+    with AgentMonitor("regression", policy=Policy(require_output_validation=True)).run("task") as run:
+        step = run.record_step("check")
+        run.record_output("answer", evidence_event_ids=[step.event_id], success=True)
+    report = run.evaluate()
+    assert report.status == "failed"
+    assert "F015" in {f.code for f in report.detected_failures}
