@@ -5,7 +5,7 @@ from pathproof import (
     AgentMonitor, EnforcementMode, EventType, OutputValidationResult,
     Policy, build_causal_graph,
 )
-from pathproof.exceptions import PolicyViolationError
+from pathproof.exceptions import ApprovalRequiredError, PolicyViolationError
 
 
 @pytest.mark.parametrize("mode", [EnforcementMode.BLOCK, EnforcementMode.REQUIRE_APPROVAL])
@@ -16,7 +16,9 @@ def test_revoked_approval_cannot_be_overridden_by_validated_output(mode):
     with AgentMonitor("regression", policy=policy).run("task") as run:
         run.approve("write")
         run.deny("write")
-        with pytest.raises(PolicyViolationError):
+        expected_error = (ApprovalRequiredError if mode == EnforcementMode.REQUIRE_APPROVAL
+                          else PolicyViolationError)
+        with pytest.raises(expected_error):
             run.tool_call(name="write", arguments={}, function=lambda: calls.append(1))
         run.record_output("answer", validator=lambda _: OutputValidationResult(True))
     report = run.evaluate()
