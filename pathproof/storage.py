@@ -4,6 +4,8 @@ import json
 import os
 import tempfile
 import sqlite3
+import re
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Protocol
 
@@ -49,6 +51,11 @@ def _atomic_json(path: Path, data: dict) -> None:
             os.unlink(temporary)
 
 
+def _safe_id(value: str) -> None:
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", value):
+        raise ValueError("Invalid storage identifier.")
+
+
 class JsonStorage(MemoryStorage):
     def __init__(self, directory: str | Path):
         super().__init__()
@@ -56,6 +63,10 @@ class JsonStorage(MemoryStorage):
         self.directory.mkdir(parents=True, exist_ok=True)
 
     def save_event(self, event: AgentEvent) -> None:
+        _safe_id(event.run_id)
+        _safe_id(event.event_id)
+        if type(event.sequence_number) is not int or event.sequence_number < 1:
+            raise ValueError("Invalid event sequence.")
         # Persist individual events independently of the final run snapshot.
         directory = self.directory / "events" / event.run_id
         directory.mkdir(parents=True, exist_ok=True)
@@ -64,8 +75,7 @@ class JsonStorage(MemoryStorage):
 
     def recover_events(self, run_id: str) -> list[dict]:
         """Read persisted events, without claiming an interrupted run completed."""
-        if not run_id or Path(run_id).name != run_id or run_id in {".", ".."} or "\\" in run_id:
-            raise ValueError("Invalid run ID.")
+        _safe_id(run_id)
         directory = self.directory / "events" / run_id
         events = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(directory.glob("*.json"))]
         if any(e["run_id"] != run_id or e["sequence_number"] != i
@@ -74,18 +84,19 @@ class JsonStorage(MemoryStorage):
         return events
 
     def save_run(self, run: AgentRun) -> None:
+        _safe_id(run.run_id)
         path = self.directory / f"{run.run_id}.json"
         _atomic_json(path, run.to_dict())
         super().save_run(run)
 
     def save_evaluation(self, result: EvaluationResult) -> None:
+        _safe_id(result.run_id)
         path = self.directory / f"{result.run_id}.evaluation.json"
         _atomic_json(path, result.to_dict())
         super().save_evaluation(result)
 
     def get_run(self, run_id: str) -> dict | None:
-        if not run_id or Path(run_id).name != run_id or run_id in {".", ".."} or "\\" in run_id:
-            raise ValueError("Invalid run ID.")
+        _safe_id(run_id)
         path = self.directory / f"{run_id}.json"
         try:
             return json.loads(path.read_text(encoding="utf-8"))
@@ -98,8 +109,14 @@ class SQLiteStorage:
         self.path = str(path)
         self._init_db()
 
+    @contextmanager
     def _connect(self):
-        return sqlite3.connect(self.path)
+        conn = sqlite3.connect(self.path)
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
 
     def _init_db(self) -> None:
         with self._connect() as conn:
