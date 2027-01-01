@@ -28,6 +28,8 @@ class RunContext:
         self._approved_tools: set[str] = set()
         self._completed_steps: set[str] = set()
         self._tool_call_keys: list[str] = []
+        self._tool_count = 0
+        self._step_count = 0
 
     @property
     def run_id(self) -> str:
@@ -63,6 +65,10 @@ class RunContext:
         )
         self.run.events.append(event)
         self.storage.save_event(event)
+        if event_type == EventType.TOOL_REQUESTED:
+            self._tool_count += 1
+        elif event_type == EventType.STEP_COMPLETED:
+            self._step_count += 1
         return event
 
     def record_step(self, name: str, *, completed: bool = True, metadata: dict | None = None):
@@ -166,8 +172,8 @@ class RunContext:
             raise PolicyViolationError(message)
 
     def _enforce_runtime_limits(self, *, next_event: str) -> None:
-        tool_calls = sum(1 for e in self.run.events if e.event_type == EventType.TOOL_REQUESTED)
-        completed_steps = sum(1 for e in self.run.events if e.event_type == EventType.STEP_COMPLETED)
+        tool_calls = self._tool_count
+        completed_steps = self._step_count
 
         if next_event == "tool" and self.policy.max_tool_calls is not None:
             if tool_calls >= self.policy.max_tool_calls:
