@@ -1,0 +1,32 @@
+name: Evaluator comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [rehabilitation]
+    paths:
+      - '.github/workflows/benchmark.yml'
+      - 'benchmarks/**'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compare pinned original and candidate on same runner
+        run: |
+          git fetch origin baaace79ebb744cce330a727814f391b66c158d8
+          git worktree add --detach /tmp/pathproof-baseline FETCH_HEAD
+          PYTHONPATH=/tmp/pathproof-baseline python benchmarks/evaluator_benchmark.py > baseline.jsonl
+          PYTHONPATH="$PWD" python benchmarks/evaluator_benchmark.py > candidate.jsonl
+          cat baseline.jsonl candidate.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evaluator-comparison
+          path: |
+            baseline.jsonl
+            candidate.jsonl
