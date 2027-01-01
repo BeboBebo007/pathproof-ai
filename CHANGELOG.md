@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Require unique request/result identities for evidence and recovery links.
+- Add explicit `evidence_event_ids` to output recording. Output support links
+  no longer follow from event order alone.
+
 - Require an explicitly linked successful tool call to resolve a prior tool
   failure. Unrelated successes and handling notes alone no longer clear `F014`.
 - Record request and failure identifiers for recovery and document the scope

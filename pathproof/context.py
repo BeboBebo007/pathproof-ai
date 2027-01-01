@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from functools import wraps
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 from uuid import uuid4
 
 from .exceptions import ApprovalRequiredError, PolicyViolationError, RunClosedError, RuntimeLimitError
@@ -76,11 +76,25 @@ class RunContext:
         output: Any,
         *,
         success: bool | None = None,
+        evidence_event_ids: Sequence[str] | None = None,
         validator: Callable[
             [dict[str, Any]],
             OutputValidationResult,
         ] | None = None,
     ) -> AgentEvent:
+        self._ensure_open()
+        evidence_ids = None
+        if evidence_event_ids is not None:
+            from .causality import eligible_output_evidence
+
+            if (isinstance(evidence_event_ids, (str, bytes))
+                    or not isinstance(evidence_event_ids, Sequence)
+                    or not all(isinstance(item, str) for item in evidence_event_ids)):
+                raise ValueError("evidence_event_ids must be a sequence of event IDs.")
+            evidence_ids = list(evidence_event_ids)
+            eligible = eligible_output_evidence(self.run.events, self.run.run_id)
+            if len(set(evidence_ids)) != len(evidence_ids) or any(item not in eligible for item in evidence_ids):
+                raise ValueError("Evidence must reference unique earlier steps or linked successful tool results in this run.")
         data = output if isinstance(output, dict) else {"value": output}
         metadata: dict[str, Any] | None = None
 
@@ -111,6 +125,10 @@ class RunContext:
                         "validation_details": validation.details,
                     }
                 )
+
+        if evidence_ids is not None:
+            metadata = dict(metadata or {})
+            metadata["evidence_event_ids"] = evidence_ids
 
         return self._record(
             EventType.OUTPUT_RECORDED,
@@ -170,7 +188,7 @@ class RunContext:
         from .causality import unresolved_tool_failures
 
         self._ensure_open()
-        pending = unresolved_tool_failures(self.run.events)
+        pending = unresolved_tool_failures(self.run.events, self.run.run_id)
         candidates = [
             event for event in pending.values()
             if (tool_name is None or event.name == tool_name)
@@ -216,7 +234,7 @@ class RunContext:
         if recovery_of is not None:
             from .causality import unresolved_tool_failures
 
-            if recovery_of not in unresolved_tool_failures(self.run.events):
+            if recovery_of not in unresolved_tool_failures(self.run.events, self.run.run_id):
                 raise ValueError("recovery_of must identify an unresolved tool failure in this run.")
         self._enforce_runtime_limits(next_event="tool")
 

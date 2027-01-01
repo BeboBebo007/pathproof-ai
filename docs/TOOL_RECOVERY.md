@@ -35,7 +35,25 @@ Recovery after an output cannot retroactively support that output.
 
 The link records the application's declaration and a successful tool return.
 It does not establish that the tool repaired the underlying problem or that
-the output is correct. Graph links marked `temporal_heuristic` describe
-ordering-based inferences. Use application-specific output validation and
+the output is correct. Use application-specific output validation and
 independent controls where needed. Existing event logs without explicit
 recovery links are treated conservatively.
+
+## Declare evidence for an output
+
+Pass the IDs of earlier completed steps or linked successful tool results:
+
+```python
+with AgentMonitor("support").run("Find an answer") as run:
+    step = run.record_step("check")
+    answer = run.tool_call(name="lookup", arguments={}, function=lambda: "found")
+    result_event = run.run.events[-1]
+    run.record_output(answer, evidence_event_ids=[step.event_id, result_event.event_id])
+```
+
+`supports_output` and `contributes_to_output` now require declared event IDs.
+Without them the graph retains ordering links only. Duplicate, unknown, foreign
+or future evidence IDs cannot establish support. A recorded declaration is
+not proof of real-world causality. Historical logs without declarations no
+longer produce these support links. Request/result links require a unique
+same-run request and a single matching result.

@@ -5,13 +5,14 @@ from pathproof.causality import build_causal_graph
 def test_causal_graph_contains_tool_result_and_output_links():
     monitor = AgentMonitor("demo")
     with monitor.run("task") as run:
-        run.record_step("verify")
+        step = run.record_step("verify")
         result = run.tool_call(
             name="search",
             arguments={"q": "x"},
             function=lambda q: {"answer": 1},
         )
-        run.record_output(result)
+        tool_result = run.run.events[-1]
+        run.record_output(result, evidence_event_ids=[step.event_id, tool_result.event_id])
 
     graph = build_causal_graph(run.run)
     relations = {link.relation for link in graph.links}
