@@ -1,0 +1,3 @@
+# Evidence key provisioning
+
+`pathproof.keys.load_evidence_key()` reads a base64-encoded secret of at least 32 bytes from PATHPROOF_EVIDENCE_KEY. Provision a cryptographically random secret using your deployment secret manager. Never commit it, print it, or pass it as monitored tool data. The environment is a transport mechanism, not a vault; other privileged processes may access it. Use separate keys for separate trust domains. For rotation, retain old keys securely for historical verification and select them through trusted external configuration; do not trust a key supplied in an evidence envelope. Revocation and replay prevention are not implemented by this helper.
