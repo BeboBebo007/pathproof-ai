@@ -109,12 +109,10 @@ def evaluate_run(run: AgentRun, policy: Policy) -> EvaluationResult:
                 )
             )
 
-    keys = []
-    for event in tool_requests:
-        args = event.input_data or {}
-        keys.append(canonical_key(event.name or "", args))
-
-    counts = Counter(keys)
+    counts = Counter(
+        canonical_key(event.name or "", event.input_data or {})
+        for event in tool_requests
+    )
     for key, count in counts.items():
         if count > policy.max_repeated_tool_calls:
             failures.append(
