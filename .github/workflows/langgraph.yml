@@ -1,0 +1,24 @@
+name: LangGraph integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [rehabilitation]
+    paths:
+      - 'pathproof/**'
+      - 'tests/integration/test_langgraph_live.py'
+      - '.github/workflows/langgraph.yml'
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -e . pytest 'langgraph>=1,<2'
+      - run: pip freeze
+      - run: python -c "import langgraph.graph"
+      - run: python -m pytest -v tests/integration/test_langgraph_live.py
