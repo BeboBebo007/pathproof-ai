@@ -1,0 +1,3 @@
+# Optional structured redaction
+
+Enable `AgentMonitor("agent", redact_sensitive=True)` to mask recognized sensitive field names in captured event payloads and run metadata, and suppress recorded exception text. Tool arguments and validator inputs remain unchanged. This is opt-in for compatibility. It does not detect secrets in arbitrary strings, task descriptions, names, custom object representations, or unrecognized fields; do not put secrets there. Redaction may change repeated-call comparisons on recorded arguments. It is not encryption or a comprehensive data-loss prevention system. Existing records are not retroactively cleaned.

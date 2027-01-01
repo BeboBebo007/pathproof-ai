@@ -15,13 +15,15 @@ from .models import (
 )
 from .normalization import canonical_key, to_json_safe
 from .policy import EnforcementMode, Policy
+from .privacy import redact_fields
 
 
 class RunContext:
-    def __init__(self, run: AgentRun, policy: Policy, storage):
+    def __init__(self, run: AgentRun, policy: Policy, storage, *, redact_keys=None):
         self.run = run
         self.policy = policy
         self.storage = storage
+        self._redact_keys = redact_keys
         self._closed = False
         self._approved_tools: set[str] = set()
         self._completed_steps: set[str] = set()
@@ -46,6 +48,7 @@ class RunContext:
         error: str | None = None,
     ) -> AgentEvent:
         self._ensure_open()
+        capture = to_json_safe if self._redact_keys is None else lambda v: redact_fields(v, self._redact_keys)
         event = AgentEvent(
             event_id=f"evt_{uuid4().hex}",
             run_id=self.run.run_id,
@@ -53,10 +56,10 @@ class RunContext:
             timestamp=utc_now(),
             sequence_number=len(self.run.events) + 1,
             name=name,
-            input_data=to_json_safe(input_data),
-            output_data=to_json_safe(output_data),
-            metadata=to_json_safe(metadata),
-            error=error,
+            input_data=capture(input_data),
+            output_data=capture(output_data),
+            metadata=capture(metadata),
+            error=error if self._redact_keys is None or error is None else "[REDACTED ERROR]",
         )
         self.run.events.append(event)
         self.storage.save_event(event)
@@ -118,7 +121,7 @@ class RunContext:
                     raise TypeError("Output validator success must be bool or None.")
 
             except Exception as exc:
-                metadata["validator_error"] = str(exc) or type(exc).__name__
+                metadata["validator_error"] = (str(exc) or type(exc).__name__) if self._redact_keys is None else "[REDACTED ERROR]"
 
             else:
                 metadata.update(
