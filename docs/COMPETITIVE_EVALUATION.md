@@ -13,3 +13,6 @@ Current documentation describes pre/post function-tool checks and per-call appro
 
 ## Output-only ablation
 Run https://github.com/BeboBebo007/pathproof-ai/actions/runs/53288488659 passed. Four fixtures: output-only rule misclassifies one, joint evidence rule zero. This is a deliberately restricted reference, not a competitive advantage claim. Next gate: compare equivalent recovery-aware implementations, including integration effort, not merely output-only checks.
+
+## Recovery-aware reference parity
+Run https://github.com/BeboBebo007/pathproof-ai/actions/runs/53288655421: 12 fixtures passed. Both PathProof and the custom state machine agree on all fixture decisions. No accuracy advantage demonstrated. Reference receives the same declared recovery information; neither independently verifies external recovery. Do not equate this custom reference with a vendor SDK. Commercial gate remains closed.
