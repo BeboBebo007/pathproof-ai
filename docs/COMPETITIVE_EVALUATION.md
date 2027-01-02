@@ -10,3 +10,6 @@ https://openai.github.io/openai-agents-python/guardrails/
 https://openai.github.io/openai-agents-python/human_in_the_loop/
 
 Current documentation describes pre/post function-tool checks and per-call approval workflows. These capabilities must be enabled in the reference implementation. Current documentation may differ from pinned SDK 0.30.0; verify actual APIs before executing comparisons. PathProof tool-name approval is not equivalent to per-call approval. Causal recovery and authenticated evidence are candidate differentiation areas, not established exclusive features. Do not score an untested competitor as failing.
+
+## Output-only ablation
+Run https://github.com/BeboBebo007/pathproof-ai/actions/runs/53288488659 passed. Four fixtures: output-only rule misclassifies one, joint evidence rule zero. This is a deliberately restricted reference, not a competitive advantage claim. Next gate: compare equivalent recovery-aware implementations, including integration effort, not merely output-only checks.
