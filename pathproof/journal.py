@@ -42,3 +42,18 @@ def recover_verified_events(storage, run_id: str, *, checkpoint: dict, key: byte
     if not verify_journal_checkpoint(events, checkpoint, key=key, run_id=run_id):
         raise ValueError("Journal checkpoint verification failed.")
     return events
+
+
+def recover_at_trusted_count(storage, run_id: str, *, checkpoint: dict,
+                             key: bytes, trusted_count: int) -> list[dict]:
+    """Reject rollback below an independently trusted exact event count.
+
+    The caller must protect and update trusted_count outside the journal.
+    Equal-count forks and rollback of that external state are not prevented.
+    """
+    if type(trusted_count) is not int or trusted_count < 0:
+        raise ValueError("Invalid trusted event count.")
+    events = recover_verified_events(storage, run_id, checkpoint=checkpoint, key=key)
+    if len(events) != trusted_count:
+        raise ValueError("Journal does not match trusted event count.")
+    return events
