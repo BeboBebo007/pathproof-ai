@@ -1,0 +1,32 @@
+"""Authenticate a persisted journal prefix against an externally retained checkpoint."""
+import hashlib
+import hmac
+import json
+
+
+def journal_checkpoint(events, *, key: bytes, run_id: str) -> dict:
+    if type(key) is not bytes or len(key) < 32:
+        raise ValueError("A key of at least 32 bytes is required.")
+    if type(run_id) is not str or not run_id:
+        raise ValueError("Invalid run identifier.")
+    if type(events) is not list:
+        raise ValueError("Expected event list.")
+    for i, event in enumerate(events, 1):
+        if (event["run_id"] != run_id or type(event["sequence_number"]) is not int
+                or event["sequence_number"] != i):
+            raise ValueError("Invalid journal sequence.")
+    payload = json.dumps({"domain": "pathproof.journal.v1", "run_id": run_id,
+                          "events": events}, sort_keys=True, separators=(",", ":"),
+                         ensure_ascii=False, allow_nan=False).encode("utf-8")
+    return {"count": len(events), "tag": hmac.new(key, payload, hashlib.sha256).hexdigest()}
+
+
+def verify_journal_checkpoint(events, checkpoint, *, key: bytes, run_id: str) -> bool:
+    try:
+        expected = journal_checkpoint(events, key=key, run_id=run_id)
+        return (set(checkpoint) == {"count", "tag"}
+                and type(checkpoint["count"]) is int
+                and checkpoint["count"] == expected["count"]
+                and hmac.compare_digest(checkpoint["tag"], expected["tag"]))
+    except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
+        return False
