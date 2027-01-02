@@ -69,3 +69,21 @@ def test_recovery_verdict_independent_of_unrelated_successes(linked, noise_count
         run.record_output("answer", validator=lambda _: OutputValidationResult(True))
     report = run.evaluate()
     assert ("F014" in {f.code for f in report.detected_failures}) is not linked
+
+
+@pytest.mark.parametrize("linked", [False, True])
+@pytest.mark.parametrize("valid", [False, True])
+@pytest.mark.parametrize("noise_count", [0, 3, 30])
+def test_joint_recovery_and_validation_oracle(linked, valid, noise_count):
+    """Independent fixture oracle: both explicit recovery and valid output required."""
+    with AgentMonitor("oracle", policy=Policy(require_output_validation=True)).run("task") as run:
+        run.tool_call(name="primary", arguments={}, function=lambda: 1 / 0)
+        failure = next(e for e in run.run.events if e.event_type == EventType.TOOL_FAILED)
+        run.handle_tool_failure("primary")
+        for i in range(noise_count):
+            run.tool_call(name="noise", arguments={"i": i}, function=lambda i: i)
+        run.tool_call(name="backup", arguments={}, function=lambda: 1,
+                      **({"recovery_of": failure.event_id} if linked else {}))
+        run.record_output("answer", validator=lambda _: OutputValidationResult(valid))
+    report = run.evaluate()
+    assert (report.status == "passed") == (linked and valid)
