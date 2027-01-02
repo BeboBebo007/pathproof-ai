@@ -87,3 +87,21 @@ def test_joint_recovery_and_validation_oracle(linked, valid, noise_count):
         run.record_output("answer", validator=lambda _: OutputValidationResult(valid))
     report = run.evaluate()
     assert (report.status == "passed") == (linked and valid)
+
+
+@pytest.mark.parametrize("linked", [False, True])
+@pytest.mark.parametrize("valid", [False, True])
+def test_evidence_value_over_output_only_reference(linked, valid):
+    """Ablation against an explicitly limited output-only decision, not a competitor."""
+    with AgentMonitor("ablation", policy=Policy(require_output_validation=True)).run("task") as run:
+        run.tool_call(name="primary", arguments={}, function=lambda: 1 / 0)
+        failure = next(e for e in run.run.events if e.event_type == EventType.TOOL_FAILED)
+        run.handle_tool_failure("primary")
+        run.tool_call(name="backup", arguments={}, function=lambda: 1,
+                      **({"recovery_of": failure.event_id} if linked else {}))
+        run.record_output("answer", validator=lambda _: OutputValidationResult(valid))
+    expected = linked and valid
+    output_only = valid
+    pathproof = run.evaluate().status == "passed"
+    assert pathproof == expected
+    assert (output_only != expected) == (valid and not linked)
