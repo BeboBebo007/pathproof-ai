@@ -1,5 +1,9 @@
 # PathProof
 
+<p align="center"><a href="https://alkarishy.school/technologies.html?lang=en"><img src="docs/alk-branding.svg" alt="PathProof AI by ALK Technologies" width="800"></a></p>
+
+<p align="center"><a href="https://alkarishy.school/technologies.html?lang=en">ALK Technologies</a> · <a href="https://pypi.org/project/pathproof-ai/">PyPI</a></p>
+
 [![PyPI version](https://img.shields.io/pypi/v/pathproof-ai.svg)](https://pypi.org/project/pathproof-ai/)
 [![Python versions](https://img.shields.io/pypi/pyversions/pathproof-ai.svg)](https://pypi.org/project/pathproof-ai/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
