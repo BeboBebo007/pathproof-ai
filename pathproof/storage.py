@@ -158,3 +158,23 @@ class SQLiteStorage:
         with self._connect() as conn:
             row = conn.execute("SELECT payload FROM runs WHERE run_id = ?", (run_id,)).fetchone()
         return json.loads(row[0]) if row else None
+
+
+    def recover_events(self, run_id: str) -> list[dict]:
+        """Recover a contiguous persisted prefix, not proof of completion."""
+        _safe_id(run_id)
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT event_id, payload FROM events WHERE run_id = ?", (run_id,)
+            ).fetchall()
+        events = []
+        for event_id, payload in rows:
+            event = json.loads(payload)
+            if (event["run_id"] != run_id or event["event_id"] != event_id
+                    or type(event["sequence_number"]) is not int):
+                raise ValueError("Inconsistent event journal.")
+            events.append(event)
+        events.sort(key=lambda e: e["sequence_number"])
+        if any(e["sequence_number"] != i for i, e in enumerate(events, 1)):
+            raise ValueError("Incomplete or inconsistent event journal.")
+        return events
