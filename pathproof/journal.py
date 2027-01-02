@@ -30,3 +30,15 @@ def verify_journal_checkpoint(events, checkpoint, *, key: bytes, run_id: str) ->
                 and hmac.compare_digest(checkpoint["tag"], expected["tag"]))
     except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
         return False
+
+
+def recover_verified_events(storage, run_id: str, *, checkpoint: dict, key: bytes) -> list[dict]:
+    """Recover only a prefix matching a trusted externally retained checkpoint.
+
+    The caller must supply the latest trusted checkpoint; freshness and
+    completion are not inferred from authentication.
+    """
+    events = storage.recover_events(run_id)
+    if not verify_journal_checkpoint(events, checkpoint, key=key, run_id=run_id):
+        raise ValueError("Journal checkpoint verification failed.")
+    return events
