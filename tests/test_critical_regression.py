@@ -53,3 +53,19 @@ def test_explicit_evidence_does_not_replace_output_validation():
     report = run.evaluate()
     assert report.status == "failed"
     assert "F015" in {f.code for f in report.detected_failures}
+
+
+@pytest.mark.parametrize("linked", [False, True])
+@pytest.mark.parametrize("noise_count", [0, 1, 10, 100])
+def test_recovery_verdict_independent_of_unrelated_successes(linked, noise_count):
+    with AgentMonitor("recovery", policy=Policy(require_output_validation=True)).run("task") as run:
+        run.tool_call(name="primary", arguments={}, function=lambda: 1 / 0)
+        failure = next(e for e in run.run.events if e.event_type == EventType.TOOL_FAILED)
+        run.handle_tool_failure("primary")
+        for i in range(noise_count):
+            run.tool_call(name="unrelated", arguments={"i": i}, function=lambda i: i)
+        kwargs = {"recovery_of": failure.event_id} if linked else {}
+        run.tool_call(name="backup", arguments={}, function=lambda: 1, **kwargs)
+        run.record_output("answer", validator=lambda _: OutputValidationResult(True))
+    report = run.evaluate()
+    assert ("F014" in {f.code for f in report.detected_failures}) is not linked
