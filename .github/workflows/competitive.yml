@@ -22,3 +22,12 @@ jobs:
           python-version: '3.12'
       - run: pip install -e . pytest openai-agents==0.30.0
       - run: python -m pytest -s -v tests/integration/test_competitive_baseline.py
+      - name: Compare pre-cache revision on same runner
+        run: |
+          git worktree add --detach /tmp/pathproof-pre-cache d0466b2101b8681b98beff6e6646748b71caff77
+          for round in 1 2 3; do
+            echo "ROUND $round PRE-CACHE"
+            PYTHONPATH=/tmp/pathproof-pre-cache python -m pytest -s -v /tmp/pathproof-pre-cache/tests/integration/test_competitive_baseline.py
+            echo "ROUND $round CURRENT"
+            PYTHONPATH="$PWD" python -m pytest -s -v tests/integration/test_competitive_baseline.py
+          done
