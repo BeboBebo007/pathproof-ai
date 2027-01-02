@@ -4,6 +4,7 @@ on:
   push:
     branches: [rehabilitation]
     paths:
+      - 'pathproof/**'
       - 'tests/integration/test_competitive_baseline.py'
       - '.github/workflows/competitive.yml'
 permissions:

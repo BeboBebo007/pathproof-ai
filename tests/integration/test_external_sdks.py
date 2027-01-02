@@ -56,3 +56,18 @@ def test_agents_runner_offline():
             run_config=agents.RunConfig(tracing_disabled=True)))
         assert result.final_output == "done"
         assert [e.event_type.value for e in run.run.events[-2:]] == ["external_step_started", "external_step_completed"]
+
+
+def test_cached_hooks_keep_runs_isolated():
+    agents = pytest.importorskip("agents")
+    from pathproof.agents_adapter import make_run_hooks
+    with AgentMonitor("first").run("first") as first, AgentMonitor("second").run("second") as second:
+        a, b = make_run_hooks(first), make_run_hooks(second)
+        assert type(a) is type(b)
+        assert a is not b
+        async def exercise():
+            await a.on_agent_start(None, agents.Agent(name="one"))
+            await b.on_agent_start(None, agents.Agent(name="two"))
+        asyncio.run(exercise())
+        assert first.run.events[-1].name == "one"
+        assert second.run.events[-1].name == "two"
