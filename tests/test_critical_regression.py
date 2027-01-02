@@ -105,3 +105,24 @@ def test_evidence_value_over_output_only_reference(linked, valid):
     pathproof = run.evaluate().status == "passed"
     assert pathproof == expected
     assert (output_only != expected) == (valid and not linked)
+
+
+@pytest.mark.parametrize("linked", [False, True])
+@pytest.mark.parametrize("valid", [False, True])
+@pytest.mark.parametrize("noise_count", [0, 3, 30])
+def test_recovery_aware_reference_parity(linked, valid, noise_count):
+    """Compare with a custom recovery-aware state machine, not a vendor product."""
+    pending = {"primary"}
+    with AgentMonitor("parity", policy=Policy(require_output_validation=True)).run("task") as run:
+        run.tool_call(name="primary", arguments={}, function=lambda: 1 / 0)
+        failure = next(e for e in run.run.events if e.event_type == EventType.TOOL_FAILED)
+        run.handle_tool_failure("primary")
+        for i in range(noise_count):
+            run.tool_call(name="noise", arguments={"i": i}, function=lambda i: i)
+        run.tool_call(name="backup", arguments={}, function=lambda: 1,
+                      **({"recovery_of": failure.event_id} if linked else {}))
+        if linked:
+            pending.remove("primary")
+        run.record_output("answer", validator=lambda _: OutputValidationResult(valid))
+    reference = valid and not pending
+    assert (run.evaluate().status == "passed") == reference
